@@ -1784,8 +1784,8 @@ class Build(object):
 
     def post_build(self):
 
-        # create bootloader reserved binary of 4K size
-        gen_file_with_size (os.path.join(self._fv_dir, 'SBLRSVD.bin'), 0x1000)
+        # Create the bootloader reserved binary using the board layout size.
+        gen_file_with_size (os.path.join(self._fv_dir, 'SBLRSVD.bin'), self._board.SBLRSVD_SIZE)
 
         # create variable region for UEFI payload
         if self._board.UEFI_VARIABLE_SIZE > 0:
