@@ -279,7 +279,7 @@ def main():
     if not os.path.exists (generated_ifwi_file):
         generated_ifwi_file = os.path.join(work_dir, 'Temp', 'Temp', 'Ifwi.bin')
 
-    if args.platform == 'adln' and 'fusa' in plt_params_list:
+    if args.platform == 'adln':
         filename = 'Fusa_softstrap_patch.csv'
         print ("patch IFWI to enable softstraps for Fusa from %s" % filename)
         fusa_patch_cfg = os.path.join(os.path.dirname (os.path.realpath(__file__)), filename)
