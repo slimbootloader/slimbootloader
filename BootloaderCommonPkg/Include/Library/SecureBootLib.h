@@ -1,6 +1,6 @@
 /** @file
 
-  Copyright (c) 2017 - 2019, Intel Corporation. All rights reserved.<BR>
+  Copyright (c) 2026, Intel Corporation. All rights reserved.<BR>
   SPDX-License-Identifier: BSD-2-Clause-Patent
 
 **/
@@ -136,5 +136,17 @@ EFIAPI
 GenerateRandomNumbers(
   OUT   CHAR8   *Data,
   IN    UINTN   Size
+  );
+
+/**
+  Read the effective UEFI Secure Boot state from persisted UEFI variables.
+
+  @retval TRUE   UEFI Secure Boot is effectively enabled.
+  @retval FALSE  Secure Boot is disabled, in Setup Mode, or the knob is not present.
+**/
+BOOLEAN
+EFIAPI
+GetUefiSecureBootState (
+  VOID
   );
 #endif /* __VERIFIED_BOOT_LIB_H__ */
