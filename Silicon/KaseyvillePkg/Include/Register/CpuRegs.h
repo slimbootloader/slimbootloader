@@ -22,6 +22,10 @@
 #define MSR_TME_CAPABILITIES                                          0x00000981
 #define MSR_TME_ACTIVATE                                              0x00000982
 #define MSR_IA32_FEATURE_CONTROL                                      0x0000003A
+#define MSR_CPU_BUSNUMBER                                             0x00000128
+
+#define CPU_FAMILY_GNRD                                               0x06
+#define CPU_MODEL_GNRD                                                0xAE
 
 #define R_CPU_BOOT_GUARD_ACM_STATUS                                   0x328
 #define R_CPU_BOOT_GUARD_BOOTSTATUS                                   0xA0

@@ -46,6 +46,7 @@ ConfigDataLib
 BootGuardLib
 HobLib
 SecureBootLib
+S3mLib
 
 [Guids]
   gMeBiosPayloadHobGuid
