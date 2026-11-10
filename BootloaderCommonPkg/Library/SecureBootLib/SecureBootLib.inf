@@ -26,6 +26,7 @@
   SecureBootRsa.c
   SecureBootHash.c
   SecureBootRndNumGen.c
+  SecureBootUefi.c
 
 [Packages]
   MdePkg/MdePkg.dec
@@ -41,6 +42,7 @@
   BootloaderCommonLib
   BootloaderLib
   RngLib
+  UefiVariableLib
 
 [FixedPcd]
   gPlatformCommonLibTokenSpaceGuid.PcdIppcrypto2Lib

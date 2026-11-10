@@ -137,4 +137,16 @@ GenerateRandomNumbers(
   OUT   CHAR8   *Data,
   IN    UINTN   Size
   );
+
+/**
+  Read the effective UEFI Secure Boot state from persisted UEFI variables.
+
+  @retval TRUE   UEFI Secure Boot is effectively enabled.
+  @retval FALSE  Secure Boot is disabled, in Setup Mode, or the knob is not present.
+**/
+BOOLEAN
+EFIAPI
+GetUefiSecureBootState (
+  VOID
+  );
 #endif /* __VERIFIED_BOOT_LIB_H__ */
