@@ -44,6 +44,7 @@ BootloaderLib
 PciLib
 ConfigDataLib
 BootGuardLib
+S3mLib
 
 [Guids]
   gMeBiosPayloadHobGuid

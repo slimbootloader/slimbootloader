@@ -304,6 +304,7 @@ class Board(BaseBoard):
             'AspeedGfxLib|Platform/$(BOARD_PKG_NAME)/Library/AspeedGfxLib/AspeedGfxLib.inf',
             'BdatLib|Silicon/$(SILICON_PKG_NAME)/Library/BdatLib/BdatLib.inf',
             'PsdLib|Silicon/$(SILICON_PKG_NAME)/Library/PsdLib/PsdLib.inf',
+            'S3mLib|Silicon/$(SILICON_PKG_NAME)/Library/S3mLib/S3mLib.inf',
             'WatchDogTimerLib|Silicon/CommonSocPkg/Library/WatchDogTimerLib/WatchDogTimerLib.inf',
             'TcoTimerLib|Silicon/CommonSocPkg/Library/TcoTimerLib/TcoTimerLib.inf',
             'TopSwapLib|Silicon/CommonSocPkg/Library/TopSwapLib/TopSwapLib.inf'

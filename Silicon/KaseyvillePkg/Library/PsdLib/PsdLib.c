@@ -22,6 +22,7 @@
 #include <Library/ConfigDataLib.h>
 #include <Library/BootloaderCoreLib.h>
 #include <Library/BootloaderCommonLib.h>
+#include <Library/S3mLib.h>
 #include <Guid/FlashMapInfoGuid.h>
 #include <PlatformData.h>
 #include <PsdLib.h>
@@ -300,6 +301,7 @@ UpdateAcpiPsdTable (
   EFI_ACPI_PSD_TABLE              *Psdt;
   PLATFORM_DATA_BL                *PlatformData;
   EFI_STATUS                      Status;
+  UINT32                          S3mFwRevId;
 
   DEBUG((DEBUG_INFO, "UpdateAcpiPsdTable start\n"));
   if ( Table == NULL) {
@@ -328,8 +330,20 @@ UpdateAcpiPsdTable (
   // CSME Sec Capabilities,
   //There is no CSME and HECI disabled on GNRD
   Psdt->CsmeSecCapabilities = PSD_CSME_SEC_CAPS_DEFAULT;
-   //No CSME FW version available on GNRD, set to default value
-  SetMem(&Psdt->FwVer, sizeof(Psdt->FwVer), PSD_FW_VER_DEFAULT_VALUE);
+  //No CSME on GNRD, report S3M FW committed RevID as FW version
+  Status = GetS3mFwRevId (&S3mFwRevId);
+  if (EFI_ERROR(Status)) {
+    DEBUG((DEBUG_ERROR, " GetS3mFwRevId failed =%r\n",Status));
+    SetMem(&Psdt->FwVer, sizeof(Psdt->FwVer), PSD_FW_VER_DEFAULT_VALUE);
+  } else {
+    Psdt->FwVer.CodeMajor   = S3M_REVID_MAJOR (S3mFwRevId);
+    Psdt->FwVer.CodeMinor   = S3M_REVID_MINOR (S3mFwRevId);
+    // S3M has no hotfix field; IPU release number is the closest equivalent
+    Psdt->FwVer.CodeHotFix  = S3M_REVID_RELEASE (S3mFwRevId);
+    Psdt->FwVer.CodeBuildNo = S3M_REVID_BUILD (S3mFwRevId);
+    DEBUG((DEBUG_INFO, "PSD_DEBUG S3M FW RevId 0x%x -> Major %d, Minor %d, Release(HotFix) %d, Build %d\n",
+      S3mFwRevId, Psdt->FwVer.CodeMajor, Psdt->FwVer.CodeMinor, Psdt->FwVer.CodeHotFix, Psdt->FwVer.CodeBuildNo));
+  }
 
   //SGX Capabilities
   Psdt->SgxCapabilities = 0x0;
