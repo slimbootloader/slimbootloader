@@ -11,7 +11,7 @@
 
 [UserExtensions.SBL."CloneRepo"]
   REPO    = https://github.com/intel/FSP.git
-  COMMIT  = ca4f8b702db0cb4a1e5bdf5f72396faa089f4137
+  COMMIT  = e41ec04b6791c322ac03f7401c8f8999da95211a
 
 [UserExtensions.SBL."CopyList"]
   ArrowLakeFspBinPkg/IoT/ArrowLakeUH/Fsp.fd                 : Silicon/ArrowlakePkg/Arlh/Fsp/FspRel.bin
