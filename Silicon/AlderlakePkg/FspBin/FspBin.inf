@@ -11,7 +11,7 @@
 
 [UserExtensions.SBL."CloneRepo"]
   REPO    = https://github.com/intel/FSP.git
-  COMMIT  = 2baff97c11a4777aab0cd8992ea29ce528b4fcfb
+  COMMIT  = 976f9c881dbb03adcbf271502e25ba3f5063e3bb
 
 
 [UserExtensions.SBL."CopyList"]
