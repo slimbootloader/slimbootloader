@@ -200,7 +200,7 @@ class Board(BaseBoard):
         if len(self._PAYLOAD_NAME.split(';')) > 1:
             self.UEFI_VARIABLE_SIZE = 0x00090000
 
-        self.UCODE_SIZE           = 0x193000
+        self.UCODE_SIZE           = 0x00194000
         self.MRCDATA_SIZE         = 0x00010000
         self.CFGDATA_SIZE         = 0x00004000
         self.KEYHASH_SIZE         = 0x00001000
