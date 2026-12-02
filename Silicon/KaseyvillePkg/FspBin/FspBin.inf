@@ -11,7 +11,7 @@
 
 [UserExtensions.SBL."CloneRepo"]
   REPO    = https://github.com/intel/FSP.git
-  COMMIT  = 5a2795469c47874ed956524b749d5666018d67cc
+  COMMIT  = 71d01987995e7edf79b1c576162321a184726d92
 
 [UserExtensions.SBL."CopyList"]
   KaseyvilleFspBinPkg/FspBin/FspDbg.bin                     : Silicon/KaseyvillePkg/FspBin/FspDbg.bin

@@ -188,7 +188,7 @@ class Board(BaseBoard):
         # STAGE1_DATA_SIZE increamented by 0x5C000 to allocate size for SGX meta data
         self.STAGE1_DATA_SIZE     = 0x00075000
         self.STAGE1B_SIZE         = 0x0037D000
-        self.STAGE2_SIZE          = 0x000AE000
+        self.STAGE2_SIZE          = 0x000BD000
         self.STAGE2_FD_BASE       = 0x01000000
         if self.ENABLE_ASAN:
             # Upper bound for the first GenFds pass only, _AUTO_FD_SIZE then shrinks STAGE2_FD_SIZE to the taken size
