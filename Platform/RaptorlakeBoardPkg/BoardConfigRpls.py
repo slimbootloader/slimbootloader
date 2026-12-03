@@ -154,9 +154,9 @@ class Board(BaseBoard):
         self.FWUPDATE_SIZE        = 0x00020000 if self.ENABLE_FWU else 0
         if self.ENABLE_ASAN:
             # ASAN instrumentation, including shared Stage1 libraries, grows the compressed payloads
-            self.PAYLOAD_SIZE    += 0x2C000
+            self.PAYLOAD_SIZE    += 0x30000
             if self.ENABLE_FWU:
-                self.FWUPDATE_SIZE += 0x0C000
+                self.FWUPDATE_SIZE += 0x0E000
 
         self.TOP_SWAP_SIZE        = 0x00080000
         self.REDUNDANT_SIZE       = self.UCODE_SIZE + self.STAGE2_SIZE + self.STAGE1B_SIZE + \
