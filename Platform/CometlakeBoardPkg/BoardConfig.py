@@ -102,9 +102,9 @@ class Board(BaseBoard):
         self.FWUPDATE_SIZE        = 0x00020000 if self.ENABLE_FWU else 0
         if self.ENABLE_ASAN:
             # ASAN instrumentation, including shared Stage1 libraries, grows the compressed payloads
-            self.PAYLOAD_SIZE    += 0x2C000
+            self.PAYLOAD_SIZE    += 0x2F000
             if self.ENABLE_FWU:
-                self.FWUPDATE_SIZE += 0x0C000
+                self.FWUPDATE_SIZE += 0x0E000
 
         self.MAX_MEMORY_MAP_ENTRY_NUM = 0x30
 
@@ -115,7 +115,7 @@ class Board(BaseBoard):
         self.NON_REDUNDANT_SIZE   = 0x2AF000
         if self.ENABLE_ASAN and self.ENABLE_FWU:
             # Keep SLIMBOOTLOADER_SIZE unchanged, NON_REDUNDANT gives up the FWUPDATE growth of both REDUNDANT copies
-            self.NON_REDUNDANT_SIZE -= 2 * 0x0C000
+            self.NON_REDUNDANT_SIZE -= 2 * 0x0E000
         self.NON_VOLATILE_SIZE    = 0x001000
         self.SLIMBOOTLOADER_SIZE  = (self.TOP_SWAP_SIZE + self.REDUNDANT_SIZE) * 2 + \
             self.NON_REDUNDANT_SIZE + self.NON_VOLATILE_SIZE

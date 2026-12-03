@@ -141,6 +141,9 @@ class Board(BaseBoard):
         self.STAGE1_DATA_SIZE     = 0x00019000
 
         self.STAGE1B_SIZE         = 0x00210000
+        if self.ENABLE_ASAN:
+            # Shared Stage1 libraries are instrumented and Stage1B is XIP (uncompressed)
+            self.STAGE1B_SIZE    += 0x00007000
 
         self.STAGE2_SIZE          = 0x000A0000
         self.STAGE2_FD_BASE       = 0x01000000
@@ -160,9 +163,9 @@ class Board(BaseBoard):
         self.FWUPDATE_SIZE        = 0x00020000 if self.ENABLE_FWU else 0
         if self.ENABLE_ASAN:
             # ASAN instrumentation, including shared Stage1 libraries, grows the compressed payloads
-            self.PAYLOAD_SIZE    += 0x1C000
+            self.PAYLOAD_SIZE    += 0x1F000
             if self.ENABLE_FWU:
-                self.FWUPDATE_SIZE += 0x0C000
+                self.FWUPDATE_SIZE += 0x0D000
 
         # Need a little bit more for full paging table
 
