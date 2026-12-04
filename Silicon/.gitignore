@@ -4,6 +4,7 @@ FspRel.bin
 Fsp*.h
 *.mcb
 ElkhartlakePkg/Include/MemInfoHob.h
+**/Fsp/MemInfoHob.h
 FSP_License.pdf
 AlderlakePkg/*/Include/MemInfoHob.h
 MeteorlakePkg/Include/MemInfoHob.h
