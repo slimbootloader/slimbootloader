@@ -9,5 +9,5 @@ VerInfo.txt
 !ArrowlakeBoardPkg/VbtBin/*
 !PantherlakeBoardPkg/VbtBin/*
 *.json
-!RaptorlakeBoardPkg/VbtBin/Vbt_rplp*.*
+!RaptorlakeBoardPkg/VbtBin/Vbt_rplp*.dat
 !RaptorlakeBoardPkg/VbtBin/VbtRplPs*.*
