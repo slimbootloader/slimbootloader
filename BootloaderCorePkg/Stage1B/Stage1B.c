@@ -332,6 +332,49 @@ CreateConfigDatabase (
 }
 
 /**
+  Extend the FSP reserved memory base down covering any reserved resource HOBs
+  directly below it.
+
+  @param[in]      HobList   FSP HOB list.
+  @param[in]      Base      FSP reserved memory base.
+  @param[in,out]  Size      FSP reserved memory size, grown by the merged ranges.
+
+  @retval  Lowest base of the contiguous reserved block.
+**/
+STATIC
+UINT32
+GetContiguousFspReservedMemBase (
+  IN     VOID    *HobList,
+  IN     UINT32   Base,
+  IN OUT UINT64  *Size
+  )
+{
+  EFI_PEI_HOB_POINTERS  Hob;
+  BOOLEAN               Found;
+
+  do {
+    // HOBs are not address-ordered, so rescan from the beginning of HOB list after each merge.
+    Found   = FALSE;
+    Hob.Raw = HobList;
+    while (!END_OF_HOB_LIST (Hob)) {
+      if ((Hob.Header->HobType == EFI_HOB_TYPE_RESOURCE_DESCRIPTOR) &&
+          (Hob.ResourceDescriptor->ResourceType == EFI_RESOURCE_MEMORY_RESERVED) &&
+          (Hob.ResourceDescriptor->PhysicalStart < Base) &&
+          (Hob.ResourceDescriptor->ResourceLength == Base - Hob.ResourceDescriptor->PhysicalStart)) {
+        DEBUG ((DEBUG_INFO, "Reserved memory below FSP: 0x%lX - 0x%X\n", Hob.ResourceDescriptor->PhysicalStart, Base));
+        Base   = (UINT32)Hob.ResourceDescriptor->PhysicalStart;
+        *Size += Hob.ResourceDescriptor->ResourceLength;
+        Found  = TRUE;
+        break;
+      }
+      Hob.Raw = GET_NEXT_HOB (Hob);
+    }
+  } while (Found);
+
+  return Base;
+}
+
+/**
   Entry point to the C language phase of Stage 1B.
 
   Stage1B will find memory initialization. It can be either executed from
@@ -491,6 +534,7 @@ SecStartup2 (
   if (FspReservedMemBase == 0) {
     CpuHalt ("FSP reserved memory not found!");
   }
+  FspReservedMemBase = GetContiguousFspReservedMemBase (HobList, FspReservedMemBase, &FspReservedMemSize);
 
   // Prepare Global Data structure
   OldLdrGlobal   = LdrGlobal;
