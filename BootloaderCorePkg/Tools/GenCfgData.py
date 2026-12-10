@@ -83,9 +83,9 @@ def array_str_to_value (val_str):
     return value
 
 def write_lines (lines, file):
-    fo = open(file, "w")
-    fo.write (''.join ([x[0] for x in lines]))
-    fo.close ()
+    with open(file, 'w', encoding='utf-8') as stream:
+        for line, _, _ in lines:
+            stream.write(line if line.endswith('\n') else line + '\n')
 
 def read_lines (file):
     if not os.path.exists(file):
@@ -611,35 +611,34 @@ class CGenCfgData:
 
 
     @staticmethod
-    def expand_include_files (file_path, cur_dir = ''):
-        if cur_dir == '':
-            cur_dir   = os.path.dirname(file_path)
-            file_path = os.path.basename(file_path)
-
-        input_file_path = os.path.join(cur_dir, file_path)
-        file  = open(input_file_path, "r")
-        lines = file.readlines()
-        file.close()
-
+    def expand_include_files(file_path, cur_dir='', parents=()):
+        input_path = os.path.realpath(os.path.join(cur_dir, file_path))
+        if input_path in parents:
+            raise ValueError("Circular DLT include: '%s'" % input_path)
+        if len(parents) >= 32:
+            raise ValueError("DLT include nesting exceeds 32 files at '%s'" % input_path)
+        try:
+            with open(input_path, 'r', encoding='utf-8-sig') as stream:
+                lines = stream.readlines()
+        except UnicodeDecodeError:
+            with open(input_path, 'r') as stream:
+                lines = stream.readlines()
         new_lines = []
         for line_num, line in enumerate(lines):
-            match = re.match("^!include\\s*(.+)?$", line.strip())
-            if match:
-                inc_path = match.group(1)
-                tmp_path = os.path.join(cur_dir, inc_path)
-                org_path = tmp_path
-                if not os.path.exists(tmp_path):
-                    cur_dir = os.path.join(os.path.dirname (os.path.realpath(__file__)), "..", "..")
-                tmp_path = os.path.join(cur_dir, inc_path)
-                if not os.path.exists(tmp_path):
-                    raise Exception ("ERROR: Cannot open include file '%s'." % org_path)
-                else:
-                    new_lines.append (('# Included from file: %s\n' % inc_path, tmp_path, 0))
-                    new_lines.append (('# %s\n' % ('=' * 80), tmp_path, 0))
-                    new_lines.extend (CGenCfgData.expand_include_files (inc_path, cur_dir))
-            else:
-                new_lines.append ((line, input_file_path, line_num))
-
+            match = re.fullmatch(r'!include\s+(.+)', line.strip())
+            if not match:
+                new_lines.append((line, input_path, line_num))
+                continue
+            name = match.group(1)
+            child = os.path.join(os.path.dirname(input_path), name)
+            if not os.path.isfile(child):
+                root = os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', '..')
+                child = os.path.join(root, name)
+            if not os.path.isfile(child):
+                raise ValueError("Cannot open include '%s' (File:'%s' Line:%d)" % (name, input_path, line_num + 1))
+            new_lines.append(('# Included from file: %s\n' % name, child, 0))
+            new_lines.append(('# %s\n' % ('=' * 80), child, 0))
+            new_lines.extend(CGenCfgData.expand_include_files(child, parents=parents + (input_path,)))
         return new_lines
 
 
@@ -744,7 +743,12 @@ class CGenCfgData:
 
         bvalue = value_to_bytearray (value, length)
         if fmt in ['"', "'"]:
-            svalue = bvalue.rstrip(b'\x00').decode()
+            try:
+                svalue = bvalue.rstrip(b'\x00').decode('utf-8')
+            except UnicodeDecodeError:
+                return bytes_to_bracket_str(bvalue)
+            if any(char in svalue for char in '\x00\r\n'):
+                return bytes_to_bracket_str(bvalue)
             value_str = fmt + svalue + fmt
         elif fmt == "{":
             value_str = '{ ' + ', '.join(['0x%02x' % i for i in bvalue]) + ' }'
@@ -1397,7 +1401,7 @@ class CGenCfgData:
         return 0
 
     def write_delta_file (self, out_file, platform_id, out_lines):
-        dlt_fd = open (out_file, "w")
+        dlt_fd = open (out_file, "w", encoding="utf-8")
         dlt_fd.write ("%s\n"   % get_copyright_header('dlt', True))
         dlt_fd.write ('#\n')
         dlt_fd.write ('# Delta configuration values for platform ID 0x%04X\n' % platform_id)
@@ -1437,7 +1441,10 @@ class CGenCfgData:
                                 (line, file_path, line_num + 1))
 
             path      = self.normalize_dlt_path (match.group(1))
-            value_str = match.group(2)
+            value_str = self.strip_dlt_comment(match.group(2))
+            if not value_str:
+                raise ValueError("Missing value for '%s' (File:'%s' Line:%d)" %
+                                 (path, file_path, line_num + 1))
             top  = self.locate_cfg_item (path, False)
             if top:
                 if 'indx' in top:
@@ -1447,8 +1454,8 @@ class CGenCfgData:
                     struct_info = top[CGenCfgData.STRUCT]
                     bit_len     = struct_info['length']
 
-                value_bytes = self.parse_value (value_str, bit_len)
-                self.set_field_value (top, value_bytes, True)
+                value_bytes = self.parse_dlt_value(path, value_str, bit_len)
+                self.set_field_value(top, value_bytes, True)
             else:
                 # Fallback compatibility for array overrides in either format.
                 # 1) Aggregate path -> split element items.
@@ -1470,11 +1477,9 @@ class CGenCfgData:
                 for key, child in parent.items():
                     if type(child) is not OrderedDict:
                         continue
-                    if not key.startswith(base_name + '_'):
-                        continue
-                    if 'indx' not in child:
-                        continue
-                    child_nodes.append((key, child))
+                    index = re.fullmatch(re.escape(base_name) + r'_(\d+)', key)
+                    if index and 'indx' in child:
+                        child_nodes.append((int(index.group(1)), child))
 
                 # 2) Split element path -> aggregate array item.
                 if not child_nodes:
@@ -1515,7 +1520,7 @@ class CGenCfgData:
                                     off += col_size
                                 if elem_size is not None:
                                     agg_bytes = self.parse_value (agg_cfg['value'], agg_cfg['length'])
-                                    elem_bytes = self.parse_value (value_str, elem_size * 8)
+                                    elem_bytes = self.parse_dlt_value(path, value_str, elem_size * 8)
                                     if off + elem_size <= len(agg_bytes):
                                         agg_bytes[off:off + elem_size] = elem_bytes[:elem_size]
                                         self.set_field_value (agg_top, agg_bytes, True)
@@ -1534,15 +1539,19 @@ class CGenCfgData:
                 else:
                     value_list = [value_str]
 
+                child_nodes.sort(key=lambda elem: elem[0])
+                first_index = child_nodes[0][0]
+                if [index for index, _ in child_nodes] != list(range(first_index, first_index + len(child_nodes))):
+                    raise ValueError("Ambiguous or incomplete array indices for '%s'" % path)
+                if len(value_list) > len(child_nodes):
+                    raise ValueError("Too many array elements for '%s'" % path)
+                overrides = []
                 for idx, (_, child) in enumerate(child_nodes):
-                    act_cfg = self.get_item_by_index (child['indx'])
-                    bit_len = act_cfg['length']
-                    if idx < len(value_list):
-                        elem_str = value_list[idx]
-                    else:
-                        elem_str = '0'
-                    value_bytes = self.parse_value (elem_str, bit_len)
-                    self.set_field_value (child, value_bytes, True)
+                    item = self.get_item_by_index(child['indx'])
+                    text = value_list[idx] if idx < len(value_list) else '0'
+                    overrides.append((child, self.parse_dlt_value(item['path'], text, item['length'])))
+                for child, value_bytes in overrides:
+                    self.set_field_value(child, value_bytes, True)
 
             if path == 'PLATFORMID_CFG_DATA.PlatformId':
                 platform_id = value_str
@@ -1573,6 +1582,12 @@ class CGenCfgData:
                 platform_id     = new_val
             elif item['type'] != 'Reserved' and ((new_val != old_val) or full):
                 val_str = self.reformat_value_str (item['value'], item['length'])
+                if item['type'] == 'EditText' and check_quote(val_str) and val_str[0] in val_str[1:-1]:
+                    quote = '"' if val_str[0] == "'" else "'"
+                    if quote in val_str[1:-1]:
+                        val_str = bytes_to_bracket_str(self.parse_value(val_str, item['length']))
+                    else:
+                        val_str = quote + val_str[1:-1] + quote
                 text = '%-40s | %s' % (full_name, val_str)
                 lines.append(text)
 
@@ -2006,6 +2021,25 @@ class CGenCfgData:
         self.build_var_dict()
         self.update_def_value()
         return 0
+
+    @staticmethod
+    def strip_dlt_comment(value):
+        quote = None
+        for index, char in enumerate(value):
+            if quote:
+                if char == quote:
+                    quote = None
+            elif char in "'\"":
+                quote = char
+            elif char == '#':
+                return value[:index].rstrip()
+        return value.rstrip()
+
+    def parse_dlt_value(self, path, text, bit_length):
+        value = self.parse_value(text, bit_length)
+        if bytes_to_value(value).bit_length() > bit_length:
+            raise ValueError("Value for '%s' does not fit in %d bits" % (path, bit_length))
+        return value
 
 
 def usage():
