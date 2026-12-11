@@ -13,6 +13,7 @@
 #include <Library/SocInitLib.h>
 #include <Library/BaseMemoryLib.h>
 #include <Library/MemoryAllocationLib.h>
+#include <Library/HobLib.h>
 #include <IndustryStandard/Acpi.h>
 #include <IndustryStandard/Tpm20.h>
 #include <Library/PciLib.h>
@@ -45,6 +46,7 @@
 #define PSD_FW_VER_DEFAULT_VALUE                        0xFF
 #define TME_MT_MAX_KEY_MASK                             0x0007FFF000000000
 #define TME_MT_MAX_KEY_IDX                              36
+#define PSD_SECUREBOOT_UEFI_ENABLED                     BIT0
 
 
 /**
@@ -347,6 +349,10 @@ UpdateAcpiPsdTable (
 
   //BIT0: UEFI Secure boot is enabled, BIT1: Boot Guard is Enabled, BIT2: Bootloader Verified boot is Enabled, BIT0-2 can be combined.
   Psdt->SecureBoot = (UINT8)(((PlatformData->BtGuardInfo.VerifiedBoot) << 1)| (FeaturePcdGet (PcdVerifiedBootEnabled)) << 2);
+  // Set UEFI Secure Boot bit only when booting the UEFI payload with it enabled.
+  if ((GetPayloadId () == UEFI_PAYLOAD_ID_SIGNATURE) && GetUefiSecureBootState ()) {
+    Psdt->SecureBoot |= PSD_SECUREBOOT_UEFI_ENABLED;
+  }
   //Measured boot enabled.
   Psdt->MeasuredBoot = MEASURED_BOOT_ENABLED()? 1 : 0;
 
