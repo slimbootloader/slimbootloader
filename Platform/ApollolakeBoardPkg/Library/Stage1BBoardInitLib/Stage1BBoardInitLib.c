@@ -1910,6 +1910,7 @@ FindNvsData (
   PLATFORM_DATA                  *PlatformData;
   EFI_STATUS                      Status;
   UINT32                          ActIdx;
+  UINT32                          MaxSlotIdx;
   UINT32                          Idx;
   UINT8                           Data8;
   UINT32                          MrcDataBase;
@@ -1962,13 +1963,16 @@ FindNvsData (
     MrcVarHdr = (MRC_VAR_HDR *)MemPool;
     CopyMem ((UINT8 *)MrcVarHdr, (UINT8 *)(UINTN)MrcDataBase + MrcNvDataOffset,  sizeof (MRC_VAR_HDR));
 
+    // Check that slots that can physically fit within MRC NVS Region
+    MaxSlotIdx = (RegionSize - sizeof (MRC_VAR_HDR)) / MRC_VAR_SLOT_LENGTH;
+
     ActIdx = 0xFF;
-    if (MrcVarHdr->Signature == MRC_VAR_SIGNATURE) {
+    if ((MrcVarHdr->Signature == MRC_VAR_SIGNATURE) && (MrcVarHdr->SlotLen == MRC_VAR_SLOT_LENGTH)) {
       if (MrcVarHdr->SlotNum > 0) {
         // Set default slot to be the last entry
         ActIdx = MrcVarHdr->SlotNum;
       }
-      for (Idx = 0; Idx < MrcVarHdr->SlotNum >> 3; Idx++) {
+      for (Idx = 0; (Idx < MrcVarHdr->SlotNum >> 3) && (Idx < ARRAY_SIZE (MrcVarHdr->SlotMap)); Idx++) {
         Data8 = MrcVarHdr->SlotMap[Idx];
         if (Data8 != 0) {
           ActIdx = Idx * 8;
@@ -1978,6 +1982,11 @@ FindNvsData (
           }
           break;
         }
+      }
+
+      if ((ActIdx == 0) || (ActIdx > MaxSlotIdx)) {
+        DEBUG ((DEBUG_ERROR, "FindNvsData: ActIdx %d out of range (max %d)\n", ActIdx, MaxSlotIdx));
+        ActIdx = 0xFF;
       }
     }
     if (ActIdx == 0xFF) {
