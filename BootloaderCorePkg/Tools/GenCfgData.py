@@ -2024,10 +2024,22 @@ class CGenCfgData:
 
     @staticmethod
     def strip_dlt_comment(value):
+        text = value.lstrip()
+        if text.startswith(("'", '"')):
+            # Native scalar strings use outer delimiters, with literal
+            # interior quotes. Find the comment after the complete value.
+            for index in range(len(value) - 1, -1, -1):
+                if value[index] == '#':
+                    prefix = value[:index].rstrip()
+                    if len(prefix) > 1 and prefix[-1] == text[0]:
+                        return prefix
+            return value.rstrip()
         quote = None
         for index, char in enumerate(value):
             if quote:
-                if char == quote:
+                # Interior quotes are literal in native DLT strings. A closing
+                # quote must be followed by a value delimiter or a comment.
+                if char == quote and re.match(r'\s*(?:[,}#]|$)', value[index + 1:]):
                     quote = None
             elif char in "'\"":
                 quote = char

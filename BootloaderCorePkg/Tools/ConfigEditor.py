@@ -900,6 +900,15 @@ class application(tkinter.Frame):
         try:
             candidate = self.load_config_data(path)
             baseline = candidate.generate_binary_array()
+            page_ids = {''}
+            pending = [candidate.get_cfg_page()['root']]
+            while pending:
+                for page in pending.pop()['child']:
+                    page_id = next(iter(page))
+                    if page_id in page_ids:
+                        raise ValueError("Duplicate page ID '%s'" % page_id)
+                    page_ids.add(page_id)
+                    pending.append(page[page_id])
         except (Exception, SystemExit) as exc:
             messagebox.showerror('LOADING ERROR', str(exc), parent=self.master)
             return False
