@@ -62,7 +62,7 @@ RleCompressData (
           *Buffer++ = LastChar;
         }
         if (LastCharCount == 255) {
-          CurrentChar = Data[Index];
+          CurrentChar = (Index < Length) ? Data[Index] : LastChar;
           LastChar    = CurrentChar + 1;
         }
         LastCharCount -= 2;
