@@ -196,7 +196,7 @@ WriteConfigBits (
   for (Idx = 0; Idx < BitLength && Idx < 32; Idx++) {
     ByteOff = (BitOffset + Idx) / 8;
     BitOff  = (BitOffset + Idx) % 8;
-    if (Value & (1 << Idx)) {
+    if (Value & (1U << Idx)) {
       Data[ByteOff] |= (UINT8)(1 << BitOff);
     } else {
       Data[ByteOff] &= (UINT8)~(1 << BitOff);
