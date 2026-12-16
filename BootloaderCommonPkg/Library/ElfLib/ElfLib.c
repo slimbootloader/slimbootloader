@@ -586,6 +586,26 @@ ParseElfImage (
     ElfCt->ReloadRequired = TRUE;
   }
 
+  //
+  // Loading in place requires the aligned image to fit in the caller's buffer
+  // and every segment to already sit at its memory offset in the file
+  //
+  if (!IsElfRangeValid (FileOffset, ElfCt->ImageSize, ImageSize)) {
+    ElfCt->ReloadRequired = TRUE;
+  }
+
+  for (Index = 0; (Index < ElfCt->PhNum) && !ElfCt->ReloadRequired; Index++) {
+    Status = GetElfSegmentInfo (ElfCt->FileBase, ElfCt->EiClass, Index, &SegInfo);
+    if (EFI_ERROR (Status) || (SegInfo.PtType != PT_LOAD)) {
+      continue;
+    }
+
+    if ((SegInfo.Offset < FileOffset) ||
+        ((SegInfo.Offset - FileOffset) != (SegInfo.MemAddr - Base))) {
+      ElfCt->ReloadRequired = TRUE;
+    }
+  }
+
   if (!ElfCt->ReloadRequired) {
     // Don't need reload. Relocation will be check later.
     ElfCt->ImageAddress = CurrentLoadAddress;
