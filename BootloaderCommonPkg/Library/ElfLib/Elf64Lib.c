@@ -84,7 +84,7 @@ RelocateElf64Sections  (
   //
   // Check against section header table overflow
   //
-  if ((UINTN)Elf64Hdr->e_shoff + (UINTN)Elf64Hdr->e_shnum * (UINTN)Elf64Hdr->e_shentsize > ElfCt->FileSize) {
+  if (!IsElfRangeValid (Elf64Hdr->e_shoff, MultU64x32 (Elf64Hdr->e_shnum, Elf64Hdr->e_shentsize), ElfCt->FileSize)) {
     return EFI_INVALID_PARAMETER;
   }
 
@@ -121,7 +121,7 @@ RelocateElf64Sections  (
       //
       // Check relocation section bounds
       //
-      if ((UINTN)Rel64Shdr->sh_offset + (UINTN)Rel64Shdr->sh_size > ElfCt->FileSize) {
+      if (!IsElfRangeValid (Rel64Shdr->sh_offset, Rel64Shdr->sh_size, ElfCt->FileSize)) {
         return EFI_INVALID_PARAMETER;
       }
 
@@ -143,7 +143,7 @@ RelocateElf64Sections  (
             // Sanity check for the relocation address
             //
             if (((UINTN)Ptr64 < (UINTN)ElfCt->ImageAddress) ||
-                ((UINTN)Ptr64 + sizeof(UINT64) > (UINTN)ElfCt->ImageAddress + ElfCt->ImageSize)) {
+                !IsElfRangeValid ((UINTN)Ptr64 - (UINTN)ElfCt->ImageAddress, sizeof (UINT64), ElfCt->ImageSize)) {
               DEBUG ((DEBUG_ERROR, "Relocation target out of bounds: 0x%p\n", Ptr64));
               return EFI_LOAD_ERROR;
             }
@@ -157,7 +157,7 @@ RelocateElf64Sections  (
             // Sanity check for the relocation address
             //
             if (((UINTN)Ptr32 < (UINTN)ElfCt->ImageAddress) ||
-                ((UINTN)Ptr32 + sizeof(UINT32) > (UINTN)ElfCt->ImageAddress + ElfCt->ImageSize)) {
+                !IsElfRangeValid ((UINTN)Ptr32 - (UINTN)ElfCt->ImageAddress, sizeof (UINT32), ElfCt->ImageSize)) {
               DEBUG ((DEBUG_ERROR, "Relocation target out of bounds: 0x%p\n", Ptr32));
               return EFI_LOAD_ERROR;
             }
@@ -209,7 +209,7 @@ LoadElf64Image (
   //
   // Check against program header table overflow
   //
-  if ((UINTN)Elf64Hdr->e_phoff + (UINTN)Elf64Hdr->e_phnum * (UINTN)Elf64Hdr->e_phentsize > ElfCt->FileSize) {
+  if (!IsElfRangeValid (Elf64Hdr->e_phoff, MultU64x32 (Elf64Hdr->e_phnum, Elf64Hdr->e_phentsize), ElfCt->FileSize)) {
     return EFI_INVALID_PARAMETER;
   }
 
