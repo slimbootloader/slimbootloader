@@ -150,7 +150,6 @@ UpdateFspConfig (
   GRAPHICS_CFG_DATA           *GfxCfgData;
   PLATFORM_DATA               *PlatformData;
   FEATURES_CFG_DATA           *FeaturesCfgData;
-  GEN_CFG_DATA                *GenericCfgData;
   POWER_CFG_DATA              *PowerCfgData;
   UINT16                      PlatformId;
   UINT8                       SaDisplayConfigTable[16] = { 0 };
@@ -158,14 +157,13 @@ UpdateFspConfig (
   UINT32                      SpdData[7];
   UINT32                      CarBase;
   UINT32                      CarSize;
+  UINT32                      PayloadId;
   EFI_STATUS                  Status;
   FSPM_UPD_COMMON_FSP24       *FspmUpdCommon;
 
 
   FspmUpd = (FSPM_UPD *)FspmUpdPtr;
   Fspmcfg = &FspmUpd->FspmConfig;
-
-  Fspmcfg->CleanMemory = 0;
 
   FspmUpdCommon = (FSPM_UPD_COMMON_FSP24 *)FspmUpd;
   FspmUpdCommon->FspmArchUpd.NvsBufferPtr         = (UINT32)(UINTN)FindNvsData();
@@ -174,15 +172,13 @@ UpdateFspConfig (
     DEBUG ((DEBUG_INFO, "MOR: boot mode 0x%X, payload 0x%X skips MOR clean-memory policy assignment.\n",
             GetBootMode (), GetPayloadId ()));
   } else {
-    GenericCfgData = (GEN_CFG_DATA *)FindConfigDataByTag (CDATA_GEN_TAG);
-    if ((GenericCfgData == NULL) || (GenericCfgData->PayloadId != UEFI_PAYLOAD_ID_SIGNATURE)) {
-      DEBUG ((DEBUG_INFO, "MOR: supported only for UEFI payload; configured payload 0x%X, skip clean-memory policy assignment.\n",
-              (GenericCfgData != NULL) ? GenericCfgData->PayloadId : 0));
-    } else {
+    PayloadId = GetPayloadId ();
+    if (PayloadId == UEFI_PAYLOAD_ID_SIGNATURE) {
       UINT8                     MorControl;
       UINTN                     MorControlSize;
       EFI_STATUS                MorStatus;
 
+      Fspmcfg->CleanMemory = 0;
       MorControl = 0;
       MorControlSize = sizeof (MorControl);
       MorStatus = UefiGetVariable (
@@ -202,6 +198,9 @@ UpdateFspConfig (
       } else {
         DEBUG ((DEBUG_INFO, "MOR: variable missing or malformed; no memory clear requested.\n"));
       }
+    } else {
+      DEBUG ((DEBUG_ERROR, "MOR: selected payload 0x%X is not UEFI; skip clean-memory policy assignment.\n",
+              PayloadId));
     }
   }
 
