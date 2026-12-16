@@ -27,6 +27,26 @@ GetElfSegmentInfo (
 );
 
 /**
+  Check that [Offset, Offset + Length) lies within [0, Limit) without overflow.
+
+  @param[in]  Offset   Start offset of the range.
+  @param[in]  Length   Length of the range.
+  @param[in]  Limit    Size of the containing region.
+
+  @retval     TRUE if the range is fully contained.
+
+**/
+BOOLEAN
+IsElfRangeValid (
+  IN  UINT64                Offset,
+  IN  UINT64                Length,
+  IN  UINT64                Limit
+  )
+{
+  return (BOOLEAN)((Offset <= Limit) && (Length <= Limit - Offset));
+}
+
+/**
   Check if the ELF image is valid.
 
   @param[in]  ImageBase       Memory address of an image.
@@ -312,7 +332,7 @@ ParseElfImage (
 
     // Check if section header table is within file bounds if FileSize is valid
     if ((ElfCt->FileSize != MAX_UINTN) &&
-        ((UINTN)Elf32Hdr->e_shoff + (UINTN)Elf32Hdr->e_shnum * (UINTN)Elf32Hdr->e_shentsize > ElfCt->FileSize)) {
+        !IsElfRangeValid (Elf32Hdr->e_shoff, MultU64x32 (Elf32Hdr->e_shnum, Elf32Hdr->e_shentsize), ElfCt->FileSize)) {
       return (ElfCt->ParseStatus = EFI_UNSUPPORTED);
     }
 
@@ -347,7 +367,7 @@ ParseElfImage (
     // Check if the string table section is within file bounds
     //
     if ((ElfCt->FileSize != MAX_UINTN) &&
-        ((UINTN)Elf32Shdr->sh_offset + (UINTN)Elf32Shdr->sh_size > ElfCt->FileSize)) {
+        !IsElfRangeValid (Elf32Shdr->sh_offset, Elf32Shdr->sh_size, ElfCt->FileSize)) {
       return (ElfCt->ParseStatus = EFI_UNSUPPORTED);
     }
 
@@ -362,7 +382,7 @@ ParseElfImage (
     // Check if program header table is within file bounds if FileSize is valid
     //
     if ((ElfCt->FileSize != MAX_UINTN) &&
-        ((UINTN)Elf32Hdr->e_phoff + (UINTN)Elf32Hdr->e_phnum * (UINTN)Elf32Hdr->e_phentsize > ElfCt->FileSize)) {
+        !IsElfRangeValid (Elf32Hdr->e_phoff, MultU64x32 (Elf32Hdr->e_phnum, Elf32Hdr->e_phentsize), ElfCt->FileSize)) {
       return (ElfCt->ParseStatus = EFI_UNSUPPORTED);
     }
   } else {
@@ -405,7 +425,7 @@ ParseElfImage (
     // Check if section header table is within file bounds if FileSize is valid
     //
     if ((ElfCt->FileSize != MAX_UINTN) &&
-        ((UINTN)Elf64Hdr->e_shoff + (UINTN)Elf64Hdr->e_shnum * (UINTN)Elf64Hdr->e_shentsize > ElfCt->FileSize)) {
+        !IsElfRangeValid (Elf64Hdr->e_shoff, MultU64x32 (Elf64Hdr->e_shnum, Elf64Hdr->e_shentsize), ElfCt->FileSize)) {
       return (ElfCt->ParseStatus = EFI_UNSUPPORTED);
     }
 
@@ -418,7 +438,7 @@ ParseElfImage (
     // Check if the string table section is within file bounds
     //
     if ((ElfCt->FileSize != MAX_UINTN) &&
-        ((UINTN)Elf64Shdr->sh_offset + (UINTN)Elf64Shdr->sh_size > ElfCt->FileSize)) {
+        !IsElfRangeValid (Elf64Shdr->sh_offset, Elf64Shdr->sh_size, ElfCt->FileSize)) {
       return (ElfCt->ParseStatus = EFI_UNSUPPORTED);
     }
 
@@ -426,7 +446,7 @@ ParseElfImage (
     // Check if program header table is within file bounds if FileSize is valid
     //
     if ((ElfCt->FileSize != MAX_UINTN) &&
-        ((UINTN)Elf64Hdr->e_phoff + (UINTN)Elf64Hdr->e_phnum * (UINTN)Elf64Hdr->e_phentsize > ElfCt->FileSize)) {
+        !IsElfRangeValid (Elf64Hdr->e_phoff, MultU64x32 (Elf64Hdr->e_phnum, Elf64Hdr->e_phentsize), ElfCt->FileSize)) {
       return (ElfCt->ParseStatus = EFI_UNSUPPORTED);
     }
 
@@ -475,7 +495,7 @@ ParseElfImage (
     // Check if segment is within file bounds
     //
     if ((ElfCt->FileSize != MAX_UINTN) &&
-        (SegInfo.Offset + SegInfo.Length > ElfCt->FileSize)) {
+        !IsElfRangeValid (SegInfo.Offset, SegInfo.Length, ElfCt->FileSize)) {
       ElfCt->ParseStatus = EFI_UNSUPPORTED;
       goto Error;
     }

@@ -17,6 +17,23 @@
 #include "Elf32.h"
 #include "Elf64.h"
 
+/**
+  Check that [Offset, Offset + Length) lies within [0, Limit) without overflow.
+
+  @param[in]  Offset   Start offset of the range.
+  @param[in]  Length   Length of the range.
+  @param[in]  Limit    Size of the containing region.
+
+  @retval     TRUE if the range is fully contained.
+
+**/
+BOOLEAN
+IsElfRangeValid (
+  IN  UINT64                Offset,
+  IN  UINT64                Length,
+  IN  UINT64                Limit
+  );
+
 
 Elf32_Shdr *
 GetElf32SectionByIndex (

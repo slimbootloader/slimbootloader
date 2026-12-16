@@ -82,7 +82,7 @@ RelocateElf32Sections  (
   //
   // Check against section header table overflow
   //
-  if ((UINTN)Elf32Hdr->e_shoff + (UINTN)Elf32Hdr->e_shnum * (UINTN)Elf32Hdr->e_shentsize > ElfCt->FileSize) {
+  if (!IsElfRangeValid (Elf32Hdr->e_shoff, MultU64x32 (Elf32Hdr->e_shnum, Elf32Hdr->e_shentsize), ElfCt->FileSize)) {
     return EFI_INVALID_PARAMETER;
   }
 
@@ -115,7 +115,7 @@ RelocateElf32Sections  (
       //
       // Check relocation section bounds
       //
-      if ((UINTN)Rel32Shdr->sh_offset + (UINTN)Rel32Shdr->sh_size > ElfCt->FileSize) {
+      if (!IsElfRangeValid (Rel32Shdr->sh_offset, Rel32Shdr->sh_size, ElfCt->FileSize)) {
         return EFI_INVALID_PARAMETER;
       }
 
@@ -139,7 +139,7 @@ RelocateElf32Sections  (
             // Sanity check for the relocation address
             //
             if (((UINTN)Ptr32 < (UINTN)ElfCt->ImageAddress) ||
-                ((UINTN)Ptr32 + sizeof(UINT32) > (UINTN)ElfCt->ImageAddress + ElfCt->ImageSize)) {
+                !IsElfRangeValid ((UINTN)Ptr32 - (UINTN)ElfCt->ImageAddress, sizeof (UINT32), ElfCt->ImageSize)) {
               DEBUG ((DEBUG_ERROR, "Relocation target out of bounds: 0x%p\n", Ptr32));
               return EFI_LOAD_ERROR;
             }
@@ -191,7 +191,7 @@ LoadElf32Image (
   //
   // Check against program header table overflow
   //
-  if ((UINTN)Elf32Hdr->e_phoff + (UINTN)Elf32Hdr->e_phnum * (UINTN)Elf32Hdr->e_phentsize > ElfCt->FileSize) {
+  if (!IsElfRangeValid (Elf32Hdr->e_phoff, MultU64x32 (Elf32Hdr->e_phnum, Elf32Hdr->e_phentsize), ElfCt->FileSize)) {
     return EFI_INVALID_PARAMETER;
   }
 
@@ -217,11 +217,11 @@ LoadElf32Image (
     //
     // Check bounds for file read and memory write
     //
-    if ((UINTN)ProgramHdr->p_offset + (UINTN)ProgramHdr->p_filesz > ElfCt->FileSize) {
+    if (!IsElfRangeValid (ProgramHdr->p_offset, ProgramHdr->p_filesz, ElfCt->FileSize)) {
       return EFI_INVALID_PARAMETER;
     }
 
-    if (Delta + (UINTN)ProgramHdr->p_memsz > ElfCt->ImageSize) {
+    if (!IsElfRangeValid (Delta, ProgramHdr->p_memsz, ElfCt->ImageSize)) {
       return EFI_INVALID_PARAMETER;
     }
 
