@@ -299,6 +299,7 @@ ParseElfImage (
   SEGMENT_INFO_LITE *SegInfoLite;
   UINT32         LoadSegCount;
   UINT32         Index2;
+  UINTN          CalculatedFileSize;
 
   if (ElfCt == NULL) {
     return EFI_INVALID_PARAMETER;
@@ -590,7 +591,9 @@ ParseElfImage (
 
   // "Re"Computes the logical end of the file based on the Section Headers.
   // Updates ElfCt->FileSize to reflect exactly how many bytes are used by the ELF structures.
-  CalculateElfFileSize (ElfCt, &ElfCt->FileSize);
+  // Never let header-declared extents grow the bound past the caller's buffer.
+  CalculateElfFileSize (ElfCt, &CalculatedFileSize);
+  ElfCt->FileSize = MIN (CalculatedFileSize, ImageSize);
 
   if (SegInfoLite != NULL) {
     FreePool (SegInfoLite);
