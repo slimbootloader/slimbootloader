@@ -294,6 +294,10 @@ ParseElfImage (
   //
   ElfCt->FileSize = ImageSize;
   ElfCt->FileBase = (UINT8 *)ImageBase;
+  if (ImageSize < sizeof (Elf32_Ehdr)) {
+    return (ElfCt->ParseStatus = EFI_UNSUPPORTED);
+  }
+
   if (!IsElfFormat (ElfCt->FileBase)) {
     return (ElfCt->ParseStatus = EFI_UNSUPPORTED);
   }
@@ -326,6 +330,14 @@ ParseElfImage (
       return (ElfCt->ParseStatus = EFI_UNSUPPORTED);
     }
 
+    //
+    // Each table entry must be large enough to hold the header read from it
+    //
+    if ((Elf32Hdr->e_shentsize < sizeof (Elf32_Shdr)) ||
+        ((Elf32Hdr->e_phnum != 0) && (Elf32Hdr->e_phentsize < sizeof (Elf32_Phdr)))) {
+      return (ElfCt->ParseStatus = EFI_UNSUPPORTED);
+    }
+
     Elf32Shdr = (Elf32_Shdr *)GetElf32SectionByIndex (ElfCt->FileBase, Elf32Hdr->e_shstrndx);
     if (Elf32Shdr == NULL) {
       return (ElfCt->ParseStatus = EFI_UNSUPPORTED);
@@ -354,6 +366,10 @@ ParseElfImage (
       return (ElfCt->ParseStatus = EFI_UNSUPPORTED);
     }
   } else {
+    if (ImageSize < sizeof (Elf64_Ehdr)) {
+      return (ElfCt->ParseStatus = EFI_UNSUPPORTED);
+    }
+
     Elf64Hdr  = (Elf64_Ehdr *)Elf32Hdr;
 
     //
@@ -374,6 +390,14 @@ ParseElfImage (
     // Check if the section headers are valid (e.g. not overlapping with ELF header)
     //
     if ((UINTN)Elf64Hdr->e_shoff < sizeof(Elf64_Ehdr)) {
+      return (ElfCt->ParseStatus = EFI_UNSUPPORTED);
+    }
+
+    //
+    // Each table entry must be large enough to hold the header read from it
+    //
+    if ((Elf64Hdr->e_shentsize < sizeof (Elf64_Shdr)) ||
+        ((Elf64Hdr->e_phnum != 0) && (Elf64Hdr->e_phentsize < sizeof (Elf64_Phdr)))) {
       return (ElfCt->ParseStatus = EFI_UNSUPPORTED);
     }
 
