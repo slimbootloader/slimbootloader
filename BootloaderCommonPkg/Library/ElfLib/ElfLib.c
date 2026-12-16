@@ -464,6 +464,8 @@ ParseElfImage (
   //
   End  = 0;
   Base = MAX_UINTN;
+  FileOffset   = 0;
+  SegAlignment = 0;
   LoadSegCount = 0;
   SegInfoLite = NULL;
 
