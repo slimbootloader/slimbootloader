@@ -1310,6 +1310,7 @@ SaveNvsData (
   EFI_STATUS                      Status;
   UINT32                          ActIdx;
   UINT32                          Idx;
+  UINT32                          MaxSlotIdx;
   UINT8                           Data8;
   UINT8                           BitMap;
   FLASH_MAP                      *FlashMapPtr;
@@ -1324,6 +1325,22 @@ SaveNvsData (
   }
   if (VariableMrcData == NULL || (Buffer == NULL) || (Length < sizeof (MrcParamHdr->Crc))) {
     return EFI_NOT_FOUND;
+  }
+
+  //
+  // Reject a device/FSP-HOB-supplied VarLength that would not fit in a
+  // single slot; the slot write offset is 'sizeof (MRC_VAR_HDR) +
+  // ActIdx * MRC_VAR_SLOT_LENGTH', so an oversized VarLength would spill
+  // into subsequent slots, the slot-map bitmap, or past the end of the
+  // MrcNvDataOffset region (RegionSize) entirely.
+  //
+  // Validate before the temporary allocation and any flash update so an
+  // invalid HOB leaves both saved areas unchanged.
+  //
+  if ((VarLength < MRC_VAR_LENGTH) || (VarLength > MRC_VAR_SLOT_LENGTH)) {
+    DEBUG ((DEBUG_ERROR, "SaveNvsData: VarLength 0x%X outside valid range [0x%X, 0x%X], skip update!\n",
+            VarLength, MRC_VAR_LENGTH, MRC_VAR_SLOT_LENGTH));
+    return EFI_BAD_BUFFER_SIZE;
   }
 
   Status = GetComponentInfo (FLASH_MAP_SIG_MRCDATA, &MrcDataBase, &MrcDataSize);
@@ -1341,13 +1358,28 @@ SaveNvsData (
   DEBUG ((DEBUG_INFO, "\nSave MRC NVS Data\n"));
 
   PlatformData  = (PLATFORM_DATA *)GetPlatformDataPtr ();
-  MemPool       = AllocateTemporaryMemory (0);
+
+  //
+  // RLE does not guarantee shrinkage: a run of two identical bytes is encoded
+  // as three bytes (char, char, count), so the compressed blob can be up to
+  // 1.5x the input. Reserve the worst-case compressed size plus the header.
+  //
+  MemPool       = AllocateTemporaryMemory (Length + Length / 2 + sizeof (MRC_PARAM_HDR));
   TmpPtr        = (UINT8 *)Buffer + Length - sizeof (MrcParamHdr->Crc);
 
   // Read current MRC Param DATA
   RegionSize      = SIZE_4KB;
   MrcNvDataOffset = 0;
   MrcParamsOffset = MrcNvDataOffset + RegionSize;
+
+  //
+  // Sanity check the flash region layout before ever computing an Erase/Write
+  // offset+length from it.
+  //
+  if (MrcParamsOffset >= MrcDataSize) {
+    DEBUG ((DEBUG_ERROR, "SaveNvsData: MRCDATA region (0x%X) too small for param data area\n", MrcDataSize));
+    return EFI_BAD_BUFFER_SIZE;
+  }
 
   Status = EFI_SUCCESS;
   do {
@@ -1359,6 +1391,17 @@ SaveNvsData (
 
     DataSize  = (UINT32)RleCompressData (Buffer, Length, (UINT8 *)MemPool + sizeof (MRC_PARAM_HDR));
     DataSize += sizeof (MRC_PARAM_HDR);
+
+    //
+    // Reject a compressed size that would make the Erase/Write below run
+    // past the end of the MRCDATA flash region reserved for param data.
+    //
+    if (ALIGN_UP (DataSize, SIZE_4KB) > (MrcDataSize - MrcParamsOffset)) {
+      DEBUG ((DEBUG_ERROR, "SaveNvsData: MRC ParamData size 0x%X exceeds available region 0x%X, skip update!\n",
+              DataSize, MrcDataSize - MrcParamsOffset));
+      Status = EFI_BAD_BUFFER_SIZE;
+      break;
+    }
 
     DEBUG ((DEBUG_INFO, "Writing MRC ParamData to SPI BIOS @ 0x%X:0x%X\n", BiosOffset + MrcParamsOffset, DataSize));
     Status = SpiFlashErase (FlashRegionBios, BiosOffset + MrcParamsOffset, ALIGN_UP (DataSize, SIZE_4KB));
@@ -1403,8 +1446,15 @@ SaveNvsData (
     MrcVarHdr = (MRC_VAR_HDR *)MemPool;
     CopyMem ((UINT8 *)MrcVarHdr, (UINT8 *)(UINTN)MrcDataBase + MrcNvDataOffset, sizeof (MRC_VAR_HDR));
 
+    //
+    // Number of slots that can physically fit within RegionSize, used below
+    // to bound ActIdx regardless of what SlotNum/SlotLen the flash-resident
+    // header (potentially stale or corrupted) claims.
+    //
+    MaxSlotIdx = (RegionSize - sizeof (MRC_VAR_HDR)) / MRC_VAR_SLOT_LENGTH;
+
     ActIdx = 0xFF;
-    if (MrcVarHdr->Signature == MRC_VAR_SIGNATURE) {
+    if ((MrcVarHdr->Signature == MRC_VAR_SIGNATURE) && (MrcVarHdr->SlotLen == MRC_VAR_SLOT_LENGTH)) {
       for (Idx = 0; (Idx < MrcVarHdr->SlotNum >> 3) && (Idx < ARRAY_SIZE (MrcVarHdr->SlotMap)); Idx++) {
         Data8 = MrcVarHdr->SlotMap[Idx];
         if (Data8 != 0) {
@@ -1415,6 +1465,10 @@ SaveNvsData (
           }
           break;
         }
+      }
+      if ((ActIdx != 0xFF) && (ActIdx >= MaxSlotIdx)) {
+        DEBUG ((DEBUG_ERROR, "SaveNvsData: ActIdx %d out of range (max %d), forcing re-init\n", ActIdx, MaxSlotIdx));
+        ActIdx = 0xFF;
       }
     }
 

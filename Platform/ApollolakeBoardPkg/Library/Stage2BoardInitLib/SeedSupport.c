@@ -26,14 +26,30 @@ DumpSeedValues (
 {
   UINT8 Idx;
   UINT8 Count;
+  UINT32 NumOfSeeds;
 
   if (DumpSeedList == NULL) {
     return;
   }
 
+  //
+  // Defensive bounds check: NumOfSeeds ultimately originates from an
+  // untrusted HECI/CSE response, and DumpSeedList->List[] is a fixed
+  // BOOTLOADER_SEED_MAX_ENTRIES array. This function is currently only ever
+  // invoked with NULL (a no-op), but clamp here too so it can never become
+  // an OOB read landmine if a future caller passes real CSE data before
+  // SeedRetrievalAndDerivation()'s NumOfSeeds validation runs.
+  //
+  NumOfSeeds = DumpSeedList->NumOfSeeds;
+  if (NumOfSeeds > BOOTLOADER_SEED_MAX_ENTRIES) {
+    DEBUG ((DEBUG_ERROR, "DumpSeedValues: NumOfSeeds (%u) exceeds max (%u), clamping\n",
+            NumOfSeeds, BOOTLOADER_SEED_MAX_ENTRIES));
+    NumOfSeeds = BOOTLOADER_SEED_MAX_ENTRIES;
+  }
+
   DEBUG ((DEBUG_INFO, "Dump Seed values retrieved from HECI\n"));
   DEBUG ((DEBUG_INFO, "NumofSeeds = %u\n", DumpSeedList->NumOfSeeds));
-  for (Idx = 0; Idx < DumpSeedList->NumOfSeeds; Idx++) {
+  for (Idx = 0; Idx < NumOfSeeds; Idx++) {
     DEBUG ((DEBUG_INFO, "SeedList [%u], CseSvn = %u\n", Idx, DumpSeedList->List[Idx].CseSvn));
     DEBUG ((DEBUG_INFO, "SeedList[%x].seed: \n", Idx));
     for (Count = 0; Count < 32; Count++) {
