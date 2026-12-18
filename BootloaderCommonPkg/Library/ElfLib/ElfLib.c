@@ -630,6 +630,223 @@ Error:
 }
 
 /**
+  Check whether two non-empty address ranges overlap.
+
+  @param[in]  Start1   Start of the first range.
+  @param[in]  Size1    Size of the first range.
+  @param[in]  Start2   Start of the second range.
+  @param[in]  Size2    Size of the second range.
+
+  @retval     TRUE if the ranges overlap.
+
+**/
+STATIC
+BOOLEAN
+IsElfRangeOverlap (
+  IN  UINTN                 Start1,
+  IN  UINTN                 Size1,
+  IN  UINTN                 Start2,
+  IN  UINTN                 Size2
+  )
+{
+  // Compare distances between starts so a range ending at the top of the address space cannot wrap
+  return (BOOLEAN)((Size1 != 0) && (Size2 != 0) &&
+                   ((Start1 <= Start2) ? (Start2 - Start1 < Size1) :
+                                         (Start1 - Start2 < Size2)));
+}
+
+/**
+  Get the file source and image destination of a loadable ELF segment.
+
+  @param[in]  ElfCt       ELF image context pointer.
+  @param[in]  Index       ELF segment index.
+  @param[out] SegInfo     The segment info.
+  @param[out] Source      Address of the segment data in the file.
+  @param[out] Dest        Address the segment is loaded to.
+
+  @retval     TRUE if the segment is loaded and its ranges are valid.
+
+**/
+STATIC
+BOOLEAN
+GetElfSegmentCopy (
+  IN  ELF_IMAGE_CONTEXT     *ElfCt,
+  IN  UINT32                Index,
+  OUT SEGMENT_INFO          *SegInfo,
+  OUT UINTN                 *Source,
+  OUT UINTN                 *Dest
+  )
+{
+  UINTN  Delta;
+
+  if (EFI_ERROR (GetElfSegmentInfo (ElfCt->FileBase, ElfCt->EiClass, Index, SegInfo)) ||
+      (SegInfo->PtType != PT_LOAD) || (SegInfo->MemLen == 0) ||
+      (SegInfo->MemAddr < (UINTN)ElfCt->PreferredImageAddress)) {
+    return FALSE;
+  }
+
+  Delta = SegInfo->MemAddr - (UINTN)ElfCt->PreferredImageAddress;
+  if (!IsElfRangeValid (SegInfo->Offset, SegInfo->Length, ElfCt->FileSize) ||
+      !IsElfRangeValid (Delta, SegInfo->MemLen, ElfCt->ImageSize)) {
+    return FALSE;
+  }
+
+  *Source = (UINTN)ElfCt->FileBase + SegInfo->Offset;
+  *Dest   = (UINTN)ElfCt->ImageAddress + Delta;
+  return TRUE;
+}
+
+/**
+  Check whether a write overlaps ELF metadata that is read while or after
+  the segments are loaded.
+
+  @param[in]  ElfCt       ELF image context pointer.
+  @param[in]  WriteStart  Start address of the write.
+  @param[in]  WriteSize   Size of the write.
+
+  @retval     TRUE if the write overlaps the ELF header or the program header
+              table, or, when the image will be relocated, the section
+              header table or a relocation section.
+
+**/
+STATIC
+BOOLEAN
+IsElfMetadataOverwritten (
+  IN  ELF_IMAGE_CONTEXT     *ElfCt,
+  IN  UINTN                 WriteStart,
+  IN  UINTN                 WriteSize
+  )
+{
+  Elf32_Ehdr    *Elf32Hdr;
+  Elf64_Ehdr    *Elf64Hdr;
+  UINTN         FileBase;
+  UINTN         HdrSize;
+  UINTN         PhOff;
+  UINTN         PhSize;
+  UINTN         ShOff;
+  UINTN         ShSize;
+  UINT32        ShType;
+  UINT32        Index;
+  UINTN         Offset;
+  UINTN         Size;
+
+  FileBase = (UINTN)ElfCt->FileBase;
+  if (ElfCt->EiClass == ELFCLASS32) {
+    Elf32Hdr = (Elf32_Ehdr *)ElfCt->FileBase;
+    HdrSize  = sizeof (Elf32_Ehdr);
+    PhOff    = Elf32Hdr->e_phoff;
+    PhSize   = (UINT32)Elf32Hdr->e_phnum * Elf32Hdr->e_phentsize;
+    ShOff    = Elf32Hdr->e_shoff;
+    ShSize   = (UINT32)Elf32Hdr->e_shnum * Elf32Hdr->e_shentsize;
+  } else {
+    Elf64Hdr = (Elf64_Ehdr *)ElfCt->FileBase;
+    HdrSize  = sizeof (Elf64_Ehdr);
+    PhOff    = (UINTN)Elf64Hdr->e_phoff;
+    PhSize   = (UINT32)Elf64Hdr->e_phnum * Elf64Hdr->e_phentsize;
+    ShOff    = (UINTN)Elf64Hdr->e_shoff;
+    ShSize   = (UINT32)Elf64Hdr->e_shnum * Elf64Hdr->e_shentsize;
+  }
+
+  if (IsElfRangeOverlap (WriteStart, WriteSize, FileBase, HdrSize) ||
+      IsElfRangeOverlap (WriteStart, WriteSize, FileBase + PhOff, PhSize)) {
+    return TRUE;
+  }
+
+  // Section headers and relocations are only read when the image is relocated
+  if ((UINTN)ElfCt->ImageAddress == (UINTN)ElfCt->PreferredImageAddress) {
+    return FALSE;
+  }
+
+  if (IsElfRangeOverlap (WriteStart, WriteSize, FileBase + ShOff, ShSize)) {
+    return TRUE;
+  }
+
+  for (Index = 0; Index < ElfCt->ShNum; Index++) {
+    if (ElfCt->EiClass == ELFCLASS32) {
+      ShType = GetElf32SectionByIndex (ElfCt->FileBase, Index)->sh_type;
+    } else {
+      ShType = GetElf64SectionByIndex (ElfCt->FileBase, Index)->sh_type;
+    }
+
+    if (((ShType == SHT_REL) || (ShType == SHT_RELA)) &&
+        !EFI_ERROR (GetElfSectionPos (ElfCt, Index, &Offset, &Size)) &&
+        IsElfRangeValid (Offset, Size, ElfCt->FileSize) &&
+        IsElfRangeOverlap (WriteStart, WriteSize, FileBase + Offset, Size)) {
+      return TRUE;
+    }
+  }
+
+  return FALSE;
+}
+
+/**
+  Check whether loading segments in program header order would overwrite
+  ELF metadata or file data that is still to be read.
+
+  @param[in]  ElfCt       ELF image context pointer.
+
+  @retval     TRUE if a segment write overlaps ELF metadata or the file
+              data of a later segment.
+
+**/
+STATIC
+BOOLEAN
+IsElfLoadOverwritingSource (
+  IN  ELF_IMAGE_CONTEXT     *ElfCt
+  )
+{
+  SEGMENT_INFO  SegInfo;
+  SEGMENT_INFO  NextInfo;
+  UINT32        Index;
+  UINT32        Index2;
+  UINTN         Source;
+  UINTN         Dest;
+  UINTN         NextSource;
+  UINTN         NextDest;
+  UINTN         WriteStart;
+  UINTN         WriteSize;
+
+  // FileSize covers segment data, section headers and relocations, but not the program header table
+  if (!IsElfRangeOverlap ((UINTN)ElfCt->ImageAddress, ElfCt->ImageSize, (UINTN)ElfCt->FileBase, ElfCt->FileSize) &&
+      !IsElfMetadataOverwritten (ElfCt, (UINTN)ElfCt->ImageAddress, ElfCt->ImageSize)) {
+    return FALSE;
+  }
+
+  for (Index = 0; Index < ElfCt->PhNum; Index++) {
+    if (!GetElfSegmentCopy (ElfCt, Index, &SegInfo, &Source, &Dest)) {
+      continue;
+    }
+
+    //
+    // Copying a segment onto itself only writes its zero-filled tail
+    //
+    WriteStart = Dest;
+    WriteSize  = SegInfo.MemLen;
+    if (Dest == Source) {
+      WriteStart += SegInfo.Length;
+      WriteSize  -= SegInfo.Length;
+    }
+
+    if (WriteSize == 0) {
+      continue;
+    }
+
+    if (IsElfMetadataOverwritten (ElfCt, WriteStart, WriteSize)) {
+      return TRUE;
+    }
+
+    for (Index2 = Index + 1; Index2 < ElfCt->PhNum; Index2++) {
+      if (GetElfSegmentCopy (ElfCt, Index2, &NextInfo, &NextSource, &NextDest) &&
+          IsElfRangeOverlap (WriteStart, WriteSize, NextSource, NextInfo.Length)) {
+        return TRUE;
+      }
+    }
+  }
+
+  return FALSE;
+}
+
+/**
   Load the ELF image to Context.ImageAddress.
 
   Context should be initialized by ParseElfImage().
@@ -662,6 +879,11 @@ LoadElfImage (
 
   if (ElfCt->ImageAddress == NULL) {
     return EFI_INVALID_PARAMETER;
+  }
+
+  if (IsElfLoadOverwritingSource (ElfCt)) {
+    DEBUG ((DEBUG_ERROR, "ELF load address 0x%p overlaps unread image data\n", ElfCt->ImageAddress));
+    return EFI_LOAD_ERROR;
   }
 
   Status = EFI_UNSUPPORTED;
