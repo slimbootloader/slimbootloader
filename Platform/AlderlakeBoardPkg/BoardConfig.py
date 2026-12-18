@@ -121,7 +121,7 @@ class Board(BaseBoard):
             self.STAGE2_SIZE      = 0x000CA000
         self.STAGE2_FD_BASE       = 0x01000000
 
-        self.PAYLOAD_SIZE         = 0x00031000
+        self.PAYLOAD_SIZE         = 0x00032000
         self.EPAYLOAD_SIZE        = 0x00161000
 
         self.ENABLE_FAST_BOOT = 0
