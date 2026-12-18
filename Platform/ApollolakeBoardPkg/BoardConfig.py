@@ -106,8 +106,8 @@ class Board(BaseBoard):
 
         self.STAGE1A_SIZE         = 0x00008000
         self.STAGE1B_SIZE         = 0x00039000
-        self.STAGE2_SIZE          = 0x00036000
-        self.PAYLOAD_SIZE         = 0x00025000
+        self.STAGE2_SIZE          = 0x00037000
+        self.PAYLOAD_SIZE         = 0x00026000
 
         if len(self._PAYLOAD_NAME.split(';')) > 1:
             # EPAYLOAD is specified
