@@ -9,6 +9,8 @@ import os
 import re
 import sys
 import marshal
+import tempfile
+from copy import deepcopy
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -18,7 +20,7 @@ import tkinter.ttk as ttk
 import tkinter.messagebox as messagebox
 import tkinter.filedialog as filedialog
 
-from GenCfgData import CGenCfgData, bytes_to_value, bytes_to_bracket_str, value_to_bytes, array_str_to_value
+from GenCfgData import CGenCfgData, bytes_to_value, bytes_to_bracket_str, value_to_bytes
 
 class create_tool_tip(object):
     '''
@@ -175,25 +177,16 @@ class validating_entry(tkinter.Entry):
 
 
     def validate(self, value):
-        if len(value) > 0:
-            try:
-                int(value, 16)
-            except:
-                return None
-
-        # Normalize the cell format
-        self.update()
-        cell_width = self.winfo_width ()
-        max_len = custom_table.to_byte_length(cell_width) * 2
-        cur_pos = self.index("insert")
-        if cur_pos == max_len + 1:
-            value = value[-max_len:]
+        if not re.fullmatch(r'[0-9a-fA-F]*', value):
+            return None
+        if self.row < 0 or self.col < 1:
+            return value
+        digits = self.parent.col_byte_len[self.col - 1] * 2
+        if self.index('insert') == digits + 1:
+            value = value[-digits:]
         else:
-            value = value[:max_len]
-        if value == '':
-            value = '0'
-        fmt =  '%%0%dX' % max_len
-        return fmt % int(value, 16)
+            value = value[:digits]
+        return '%0*X' % (digits, int(value or '0', 16))
 
 
 class custom_table(ttk.Treeview):
@@ -275,14 +268,16 @@ class custom_table(ttk.Treeview):
             self.heading(col+1, text=text)
             self.column(col+1, width=self.to_cell_width(byte_len), stretch=0, anchor=tkinter.CENTER)
 
+        self.tail = bytes(bins)
         idx = 0
         for row in range(rows):  #Rows
-            text = '%04X' % (row * len(col_hdr))
-            vals = ['%04X:' % (cols * row)]
+            vals = ['%04X:' % idx]
             for col in range(cols):  #Columns
                 if idx >= len(bins):
                     break
                 byte_len  = int(col_hdr[col].split(':')[1])
+                if idx + byte_len > self.size:
+                    break
                 value = bytes_to_value (bins[idx:idx+byte_len])
                 hex = ("%%0%dX" % (byte_len * 2) ) % value
                 vals.append (hex)
@@ -290,14 +285,11 @@ class custom_table(ttk.Treeview):
             self.insert('', 'end', values=tuple(vals))
             if idx >= len(bins):
                 break
+        self.tail = self.tail[idx:]
 
     @staticmethod
     def to_cell_width(byte_len):
         return byte_len * 2 * custom_table._Char_width + custom_table._Padding
-
-    @staticmethod
-    def to_byte_length(cell_width):
-        return (cell_width - custom_table._Padding) // (2 * custom_table._Char_width)
 
     def focus_out (self, event):
         # Do not hide the inline editor when focus is transitioning from
@@ -319,25 +311,20 @@ class custom_table(ttk.Treeview):
     def entry_move_down(self, event):
         return self.entry.move_down(event)
 
-    def refresh_bin (self, bins):
-        if not bins:
+    def refresh_bin(self, bins):
+        if bins is None:
             return
-
-        # Reload binary into widget
-        bin_len = len(bins)
-        for row in range(self.rows):
-            iid  = self.get_children()[row]
-            for col in range(self.cols):
-                idx = row * sum(self.col_byte_len) + sum(self.col_byte_len[:col])
-                byte_len = self.col_byte_len[col]
-                if idx + byte_len <= self.size:
-                    byte_len  = int(self.col_hdr[col].split(':')[1])
-                    if idx + byte_len > bin_len:
-                      val = 0
-                    else:
-                      val = bytes_to_value (bins[idx:idx+byte_len])
-                    hex_val = ("%%0%dX" % (byte_len * 2) ) % val
-                    self.set (iid, col + 1, hex_val)
+        if len(bins) != self.size:
+            raise ValueError('Table data has a different size from the field.')
+        idx = 0
+        for row_id in self.get_children():
+            for col, byte_len in enumerate(self.col_byte_len, 1):
+                if idx + byte_len > self.size:
+                    break
+                value = bytes_to_value(bins[idx:idx + byte_len])
+                self.set(row_id, col, '%0*X' % (byte_len * 2, value))
+                idx += byte_len
+        self.tail = bytes(bins[idx:])
 
     def get_cell (self, row, col):
         iid  = self.get_children()[row]
@@ -399,65 +386,39 @@ class custom_table(ttk.Treeview):
         iid  = self.get_children()[row]
         self.set (iid, col, val)
 
-    def load_bin (self):
-        # Load binary from file
-        path = filedialog.askopenfilename(
-            initialdir=self.last_dir,
-            title="Load binary file",
-            filetypes=(("Binary files", "*.bin"), (
-                "binary files", "*.bin")))
-        if path:
-            self.last_dir = os.path.dirname(path)
-            fd = open(path, 'rb')
-            bins = bytearray(fd.read())[:self.size]
-            fd.close()
-            bins.extend (b'\x00' * (self.size - len(bins)))
-            return bins
+    def load_bin(self):
+        path = filedialog.askopenfilename(initialdir=self.last_dir, title='Load binary file',
+                                         filetypes=(('Binary files', '*.bin'),))
+        if not path:
+            return None
+        try:
+            with open(path, 'rb') as stream:
+                data = stream.read(self.size)
+        except OSError as exc:
+            messagebox.showerror('LOADING ERROR', str(exc), parent=self)
+            return None
+        self.last_dir = os.path.dirname(path)
+        return data.ljust(self.size, b'\x00')
 
-        return None
-
-    def click (self, event):
-        row_id  = self.identify_row(event.y)
-        col_id  = self.identify_column(event.x)
-        if row_id == '' and col_id == '#1':
-            # Clicked on "LOAD" cell
-            bins = self.load_bin ()
-            self.refresh_bin (bins)
-            return
-
-        if col_id == '#1':
-            # Clicked on column 1 (Offset column)
-            return
-
-        item = self.identify('item', event.x, event.y)
-        if not item or not col_id:
-            # Not clicked on valid cell
-            return
-
-        # Clicked cell
-        row    = int('0x' + row_id[1:], 0) - 1
-        col    = int(col_id[1:]) - 1
-        if row * self.cols + col > self.size:
-            return
-
-        vals = self.item(item, 'values')
-        if col < len(vals):
-            txt = self.item(item, 'values')[col]
-            self.entry.display (txt, row_id, col_id)
+    def click(self, event):
+        row_id = self.identify_row(event.y)
+        col_id = self.identify_column(event.x)
+        if not row_id and col_id == '#1':
+            self.refresh_bin(self.load_bin())
+        elif row_id and col_id and self.identify('item', event.x, event.y):
+            col = int(col_id[1:]) - 1
+            if self._is_valid_cell(self.index(row_id), col):
+                self.entry.display(self.item(row_id, 'values')[col], row_id, col_id)
 
     def get(self):
         bins = bytearray()
-        row_ids = self.get_children()
-        for row_id in row_ids:
-            row = int('0x' + row_id[1:], 0) - 1
-            for col in range(self.cols):
-              idx = row * sum(self.col_byte_len) + sum(self.col_byte_len[:col])
-              byte_len = self.col_byte_len[col]
-              if idx + byte_len > self.size:
-                  break
-              hex = self.item(row_id, 'values')[col + 1]
-              values = value_to_bytes (int(hex, 16) & ((1 << byte_len * 8) - 1), byte_len)
-              bins.extend(values)
+        for row_id in self.get_children():
+            for column, width in enumerate(self.col_byte_len, 1):
+                if len(bins) + width > self.size:
+                    break
+                value = self.set(row_id, column)
+                bins.extend(value_to_bytes(int(value, 16), width))
+        bins.extend(self.tail)
         return bins
 
 
@@ -482,6 +443,7 @@ class application(tkinter.Frame):
         self.conf_list = {}
         self.cfg_data_obj = None
         self.org_cfg_data_bin = None
+        self.saved_cfg_data_bin = None
         self.in_left  = state()
         self.in_right = state()
         self.search_text = ''
@@ -529,9 +491,6 @@ class application(tkinter.Frame):
 
         paned = ttk.Panedwindow(root, orient=tkinter.HORIZONTAL)
         paned.pack(fill=tkinter.BOTH, expand=True, padx=(4, 4))
-
-        status = tkinter.Label(master, text="", bd=1, relief=tkinter.SUNKEN, anchor=tkinter.W)
-        status.pack(side=tkinter.BOTTOM, fill=tkinter.X)
 
         frame_left = ttk.Frame(paned, height=800, relief="groove")
 
@@ -609,17 +568,17 @@ class application(tkinter.Frame):
 
         if len(sys.argv) > 1:
             path = sys.argv[1]
-            if not path.endswith('.yaml') and not path.endswith('.pkl'):
+            if Path(path).suffix.lower() not in ('.yaml', '.pkl'):
                 messagebox.showerror('LOADING ERROR', "Unsupported file '%s' !" % path)
                 return
-            else:
-                self.load_cfg_file (path)
+            elif not self.load_cfg_file(path):
+                return
 
         if len(sys.argv) > 2:
             path = sys.argv[2]
-            if path.endswith('.dlt'):
+            if Path(path).suffix.lower() == '.dlt':
                 self.load_delta_file (path)
-            elif path.endswith('.bin'):
+            elif Path(path).suffix.lower() == '.bin':
                 self.load_bin_file (path)
             else:
                 messagebox.showerror('LOADING ERROR', "Unsupported file '%s' !" % path)
@@ -667,7 +626,12 @@ class application(tkinter.Frame):
             self.search_text = new_text
             self.search_key  = 0
 
-        if not new_text:
+        if not new_text or self.cfg_data_obj is None:
+            return
+        try:
+            self.update_config_data_on_page()
+        except (Exception, SystemExit) as exc:
+            self.status.config(text=str(exc))
             return
 
         # find the text
@@ -699,11 +663,6 @@ class application(tkinter.Frame):
         else:
             return None
 
-    def limit_entry_size(self, variable, limit):
-        value = variable.get()
-        if len(value) > limit:
-            variable.set(value[:limit])
-
     def on_canvas_configure(self, event):
         self.right_grid.grid_columnconfigure(0, minsize=event.width)
 
@@ -734,7 +693,7 @@ class application(tkinter.Frame):
         if item['condition']:
             result = self.evaluate_condition(item)
             if result == 2:
-                # Gray
+                widget.grid()
                 if not isinstance(widget, custom_table):
                     widget.configure(state='disabled')
             elif result == 0:
@@ -745,7 +704,7 @@ class application(tkinter.Frame):
                 # Show
                 widget.grid()
                 if not isinstance(widget, custom_table):
-                    widget.configure(state='normal')
+                    widget.configure(state='readonly' if isinstance(widget, ttk.Combobox) else 'normal')
 
 
         return visible
@@ -760,32 +719,15 @@ class application(tkinter.Frame):
         self.update_page_scroll_bar(False)
 
     def edit_num_finished(self, event):
-        widget = event.widget
-        item = self.get_config_data_item_from_widget(widget)
-        if not item:
-            return
-        parts = item['type'].split(',')
-        if len(parts) > 3:
-            min = parts[2].lstrip()[1:]
-            max = parts[3].rstrip()[:-1]
-            min_val = array_str_to_value(min)
-            max_val = array_str_to_value(max)
-            text = widget.get()
-            if ',' in text:
-                text = '{ %s }' % text
-            try:
-                value = array_str_to_value(text)
-                if value < min_val or value > max_val:
-                    raise Exception('Invalid input!')
-                self.set_config_item_value(item, text)
-            except Exception as e:
-                pass
-
-            text = item['value'].strip('{').strip('}').strip()
-            widget.delete(0, tkinter.END)
-            widget.insert(0, text)
-
-        self.update_widgets_visibility_on_page()
+        try:
+            self.update_config_data_from_widget(event.widget, None)
+        except ValueError as exc:
+            self.status.config(text=str(exc))
+        else:
+            self.status.config(text='Opened: %s' % self.current_file if self.current_file else '')
+            self.update_widgets_visibility_on_page()
+        if event.type == tkinter.EventType.KeyPress:
+            return 'break'
 
     def update_page_scroll_bar(self, toTop=True):
         # Update scrollbar
@@ -795,13 +737,19 @@ class application(tkinter.Frame):
             self.conf_canvas.yview_moveto (0)
 
     def on_config_page_select_change(self, event):
-        self.update_config_data_on_page()
-        sel = self.left.selection()
-        if len(sel) > 0:
-            page_id = sel[0]
-            self.build_config_data_page(page_id)
-            self.update_widgets_visibility_on_page()
-            self.update_page_scroll_bar()
+        selection = self.left.selection()
+        if not selection or selection[0] == self.page_id:
+            return
+        try:
+            self.update_config_data_on_page()
+        except ValueError as exc:
+            self.status.config(text=str(exc))
+            if self.page_id and self.left.exists(self.page_id):
+                self.left.selection_set(self.page_id)
+            return
+        self.build_config_data_page(selection[0])
+        self.update_widgets_visibility_on_page()
+        self.update_page_scroll_bar()
 
     def walk_widgets_in_layout(self, parent, callback_function, args=None):
         for widget in parent.winfo_children():
@@ -861,17 +809,18 @@ class application(tkinter.Frame):
             row += 2
 
     def load_config_data(self, file_name):
-        gen_cfg_data = CGenCfgData()
-        if file_name.endswith('.pkl'):
-            with open(file_name, "rb") as pkl_file:
-                gen_cfg_data.__dict__ = marshal.load(pkl_file)
-            gen_cfg_data.prepare_marshal (False)
-        elif file_name.endswith('.yaml'):
-            if gen_cfg_data.load_yaml(file_name) != 0:
-                raise Exception(gen_cfg_data.get_last_error())
+        model = CGenCfgData()
+        suffix = Path(file_name).suffix.lower()
+        if suffix == '.pkl':
+            with open(file_name, 'rb') as stream:
+                model.__dict__ = marshal.load(stream)
+            model.prepare_marshal(False)
+        elif suffix == '.yaml':
+            if model.load_yaml(str(file_name)) != 0:
+                raise ValueError(model.get_last_error())
         else:
-            raise Exception('Unsupported file "%s" !' % file_name)
-        return gen_cfg_data
+            raise ValueError("Unsupported file '%s'" % file_name)
+        return model
 
     def about(self):
         msg = 'Configuration Editor\n--------------------------------\nVersion 0.8\n2020'
@@ -886,75 +835,56 @@ class application(tkinter.Frame):
         self.last_dir = os.path.dirname(path)
 
     def get_open_file_name(self, ftype):
-        if self.is_config_data_loaded():
-            if ftype == 'dlt':
-                question = ''
-            elif ftype == 'bin':
-                question = 'All configuration will be reloaded from BIN file, continue ?'
-            elif ftype == 'yaml':
-                question = ''
-            else:
-                raise Exception('Unsupported file type !')
-            if question:
-                reply = messagebox.askquestion('', question, icon='warning')
-                if reply == 'no':
-                    return None
-
-        if ftype == 'yaml':
-            file_type = 'YAML or PKL'
-            file_ext  = 'pkl CfgDataDef*.yaml'
-        else:
-            file_type = ftype.upper()
-            file_ext  = ftype
-
-        path = filedialog.askopenfilename(
-            initialdir=self.last_dir,
-            title="Load file",
-            filetypes=(("%s files" % file_type, "*.%s" % file_ext), (
-                "all files", "*.*")))
-        if path:
-            self.update_last_dir (path)
-            return path
-        else:
-            return None
+        patterns = {'yaml': ('YAML or PKL files', '*.yaml *.pkl'),
+                    'bin': ('Binary files', '*.bin'),
+                    'dlt': ('Delta files', '*.dlt')}
+        return filedialog.askopenfilename(initialdir=self.last_dir, title='Load file',
+                                         filetypes=(patterns[ftype], ('All files', '*.*')),
+                                         parent=self.master)
 
 
     def load_from_delta(self):
         path = self.get_open_file_name('dlt')
-        if not path:
-            return
-        self.load_delta_file (path)
+        if path and self.confirm_replace_configuration():
+            self.load_delta_file(path)
 
-    def load_delta_file (self, path):
-        self.reload_config_data_from_bin(self.org_cfg_data_bin)
+    def load_delta_file(self, path):
         try:
-            self.cfg_data_obj.override_default_value(path)
-            self.update_file_display(path)
-        except Exception as e:
-            messagebox.showerror('LOADING ERROR', str(e))
-            return
-        self.update_last_dir (path)
-        self.refresh_config_data_page()
+            if self.cfg_data_obj is None:
+                raise ValueError('Open the matching YAML or PKL definition first.')
+            candidate = deepcopy(self.cfg_data_obj)
+            candidate.load_default_from_bin(self.org_cfg_data_bin)
+            candidate.override_default_value(path)
+            binary = candidate.generate_binary_array()
+        except (Exception, SystemExit) as exc:
+            messagebox.showerror('LOADING ERROR', str(exc), parent=self.master)
+            return False
+        self.install_config_values(candidate, binary, path)
+        return True
 
     def load_from_bin(self):
         path = self.get_open_file_name('bin')
-        if not path:
-            return
-        self.load_bin_file (path)
+        if path and self.confirm_replace_configuration():
+            self.load_bin_file(path)
 
-    def load_bin_file (self, path):
-        with open(path, 'rb') as fd:
-            bin_data = bytearray(fd.read())
-        if len(bin_data) < len(self.org_cfg_data_bin):
-            messagebox.showerror('Binary file size is smaller than what YAML requires !')
-            return
-
+    def load_bin_file(self, path):
         try:
-            self.reload_config_data_from_bin(bin_data)
-            self.update_file_display(path)
-        except Exception as e:
-            messagebox.showerror('LOADING ERROR', str(e))
-            return
+            if self.cfg_data_obj is None:
+                raise ValueError('Open the matching YAML or PKL definition first.')
+            size = len(self.org_cfg_data_bin)
+            with open(path, 'rb') as stream:
+                binary = stream.read(size + 1)
+            if len(binary) != size:
+                raise ValueError('The binary must be exactly %d bytes for this definition.' % size)
+            candidate = deepcopy(self.cfg_data_obj)
+            candidate.load_default_from_bin(binary)
+            if candidate.generate_binary_array() != binary:
+                raise ValueError('The definition does not reproduce the input bytes.')
+        except (Exception, SystemExit) as exc:
+            messagebox.showerror('LOADING ERROR', str(exc), parent=self.master)
+            return False
+        self.install_config_values(candidate, binary, path)
+        return True
 
     def update_file_display(self, path):
         self.current_file = path
@@ -967,48 +897,62 @@ class application(tkinter.Frame):
             self.status.config(text="")
 
     def load_cfg_file(self, path):
-        # Save current values in widget and clear  database
+        try:
+            candidate = self.load_config_data(path)
+            baseline = candidate.generate_binary_array()
+            page_ids = {''}
+            pending = [candidate.get_cfg_page()['root']]
+            while pending:
+                for page in pending.pop()['child']:
+                    page_id = next(iter(page))
+                    if page_id in page_ids:
+                        raise ValueError("Duplicate page ID '%s'" % page_id)
+                    page_ids.add(page_id)
+                    pending.append(page[page_id])
+        except (Exception, SystemExit) as exc:
+            messagebox.showerror('LOADING ERROR', str(exc), parent=self.master)
+            return False
         self.clear_widgets_inLayout()
         self.left.delete(*self.left.get_children())
-
-        self.cfg_data_obj = self.load_config_data(path)
-
-        self.update_last_dir (path)
-        self.org_cfg_data_bin = self.cfg_data_obj.generate_binary_array()
-        self.build_config_page_tree(self.cfg_data_obj.get_cfg_page()['root'], '')
-
+        self.page_list.clear()
+        self.page_id = ''
+        self.search_key = 0
+        self.cfg_data_obj = candidate
+        # DLTs are relative to definition defaults even after opening a board BIN.
+        self.org_cfg_data_bin = bytes(baseline)
+        self.saved_cfg_data_bin = self.org_cfg_data_bin
+        self.build_config_page_tree(candidate.get_cfg_page()['root'], '')
         for menu in self.menu_string:
-            self.file_menu.entryconfig(menu, state="normal")
-
-        return 0
+            self.file_menu.entryconfig(menu, state='normal')
+        self.update_last_dir(path)
+        self.update_file_display(path)
+        return True
 
     def load_from_yaml(self):
         path = self.get_open_file_name('yaml')
-        if not path:
-            return
+        if path and self.confirm_replace_configuration():
+            self.load_cfg_file(path)
 
-        self.load_cfg_file(path)
-        self.update_file_display(path)
-
-    def get_save_file_name (self, extension):
-        path = filedialog.asksaveasfilename(
-                  initialdir=self.last_dir,
-                  title="Save file",
-                  defaultextension=extension)
-        if path:
-            self.last_dir = os.path.dirname(path)
-            return path
-        else:
-            return None
+    def get_save_file_name(self, extension):
+        return filedialog.asksaveasfilename(initialdir=self.last_dir, title='Save file',
+                                            defaultextension=extension, parent=self.master)
 
     def save_delta_file(self, full=False):
-        path = self.get_save_file_name (".dlt")
+        path = self.get_save_file_name('.dlt')
         if not path:
-            return
-
-        self.update_config_data_on_page()
-        new_data = self.cfg_data_obj.generate_binary_array()
-        self.cfg_data_obj.generate_delta_file_from_bin (path, self.org_cfg_data_bin, new_data, full)
+            return False
+        try:
+            self.update_config_data_on_page()
+            binary = self.cfg_data_obj.generate_binary_array()
+            candidate = deepcopy(self.cfg_data_obj)
+            self.write_output(path, lambda temp_path: candidate.generate_delta_file_from_bin(
+                temp_path, self.org_cfg_data_bin, binary, full))
+        except (Exception, SystemExit) as exc:
+            messagebox.showerror('SAVING ERROR', str(exc), parent=self.master)
+            return False
+        self.saved_cfg_data_bin = bytes(binary)
+        self.update_last_dir(path)
+        return True
 
     def save_to_delta(self):
         self.save_delta_file()
@@ -1017,43 +961,52 @@ class application(tkinter.Frame):
         self.save_delta_file(True)
 
     def save_to_bin(self):
-        path = self.get_save_file_name (".bin")
+        path = self.get_save_file_name('.bin')
         if not path:
-            return
-
-        self.update_config_data_on_page()
-        with open(path, 'wb') as fd:
-            bins = self.cfg_data_obj.generate_binary_array()
-            fd.write(bins)
+            return False
+        try:
+            self.update_config_data_on_page()
+            binary = self.cfg_data_obj.generate_binary_array()
+            self.write_output(path, lambda temp_path: Path(temp_path).write_bytes(binary))
+        except (Exception, SystemExit) as exc:
+            messagebox.showerror('SAVING ERROR', str(exc), parent=self.master)
+            return False
+        self.saved_cfg_data_bin = bytes(binary)
+        self.update_last_dir(path)
+        return True
 
 
     def refresh_config_data_page(self):
         self.clear_widgets_inLayout()
+        self.page_id = ''
         self.on_config_page_select_change(None)
 
-    def reload_config_data_from_bin(self, bin_dat):
-        self.cfg_data_obj.load_default_from_bin(bin_dat)
-        self.refresh_config_data_page()
-
     def set_config_item_value(self, item, value_str):
-        itype = item['type'].split(',')[0]
-        if itype == "Table":
+        model = self.cfg_data_obj
+        length = model.get_cfg_item_length(item)
+        kind = item['type'].split(',')[0]
+        if kind == 'EditText':
+            if len(value_str.encode('utf-8')) > (length + 7) // 8:
+                raise ValueError('Text exceeds the %d-byte field capacity.' % ((length + 7) // 8))
+            if any(char in value_str for char in '\x00\r\n'):
+                raise ValueError('Text cannot contain NUL or a line break.')
+            new_value = "'%s'" % value_str
+        elif kind == 'Table':
             new_value = value_str
-        elif itype == "EditText":
-            length = (self.cfg_data_obj.get_cfg_item_length(item) + 7) // 8
-            new_value = value_str[:length]
-            if item['value'].startswith("'"):
-                new_value = "'%s'" % new_value
         else:
-            try:
-                new_value = self.cfg_data_obj.reformat_value_str (value_str, self.cfg_data_obj.get_cfg_item_length(item), item['value'])
-            except:
-                print("WARNING: Failed to format value string '%s' for '%s' !" % (value_str, item['path']))
-                new_value = item['value']
-
-        if item['value'] != new_value:
-            if self.debug:
-                print('Update %s from %s to %s !' % (item['cname'],  item['value'], new_value))
+            if not value_str.strip():
+                raise ValueError('Enter a number.')
+            value = model.parse_value(value_str.strip(), length, False)
+            if value < 0 or value.bit_length() > length:
+                raise ValueError('Value does not fit in %d bits.' % length)
+            if kind == 'EditNum':
+                bounds = re.search(r',\s*\(([^,]+),\s*([^()]+)\)\s*$', item['type'])
+                if bounds:
+                    low, high = (model.eval(text.strip()) for text in bounds.groups())
+                    if not low <= value <= high:
+                        raise ValueError('Value must be between %s and %s.' % (bounds.group(1), bounds.group(2)))
+            new_value = model.format_value_to_str(value, length, item['value'])
+        if model.get_value(item['value'], length, False) != model.get_value(new_value, length, False):
             item['value'] = new_value
 
 
@@ -1075,24 +1028,25 @@ class application(tkinter.Frame):
 
     def update_config_data_from_widget(self, widget, args):
         item = self.get_config_data_item_from_widget(widget)
-        if item is None:
+        if not item:
             return
-        elif not item:
-            if isinstance(widget, tkinter.Label):
+        kind = item['type'].split(',')[0]
+        if kind == 'Combo':
+            index = widget.current()
+            options = self.cfg_data_obj.get_cfg_item_options(item)
+            if 0 <= index < len(options):
+                self.set_config_item_value(item, options[index][0])
+        elif kind in ('EditNum', 'EditText'):
+            value = widget.get()
+            if value == widget.cfg_display_value:
                 return
-            raise Exception('Failed to find "%s" !' % self.get_object_name(widget))
-
-        itype = item['type'].split(',')[0]
-        if itype == "Combo":
-            opt_list = self.cfg_data_obj.get_cfg_item_options (item)
-            tmp_list = [opt[0] for opt in opt_list]
-            idx = widget.current()
-            self.set_config_item_value(item, tmp_list[idx])
-        elif itype in ["EditNum", "EditText"]:
-            self.set_config_item_value(item, widget.get())
-        elif itype in ["Table"]:
-            new_value = bytes_to_bracket_str(widget.get())
-            self.set_config_item_value(item, new_value)
+            try:
+                self.set_config_item_value(item, value)
+            except (Exception, SystemExit) as exc:
+                raise ValueError('%s: %s' % (item['path'], exc)) from exc
+            widget.cfg_display_value = value
+        elif kind == 'Table':
+            self.set_config_item_value(item, bytes_to_bracket_str(widget.get()))
 
 
     def evaluate_condition(self, item):
@@ -1124,8 +1078,8 @@ class application(tkinter.Frame):
                 option_str   = option[0]
                 try:
                     option_value = self.cfg_data_obj.get_value(option_str, len(option_str), False)
-                except:
-                    option_value = 0
+                except (ValueError, TypeError):
+                    option_value = None
                     print('WARNING: Option "%s" has invalid format for "%s" !' % (option_str, item['path']))
                 if option_value == current_value:
                     current = idx
@@ -1137,23 +1091,28 @@ class application(tkinter.Frame):
             widget.unbind_class("TCombobox", "<MouseWheel>")
 
             if current is None:
-                print('WARNING: Value "%s" is an invalid option for "%s" !' %
-                      (current_value, item['path']))
+                widget.set('Unlisted value (%s)' % item['value'])
             else:
                 widget.current(current)
 
         elif itype in ["EditNum", "EditText"]:
             txt_val = tkinter.StringVar()
             widget = tkinter.Entry(parent, textvariable=txt_val)
-            value = item['value'].strip("'")
-            if itype in ["EditText"]:
-                txt_val.trace(
-                    'w',
-                    lambda *args: self.limit_entry_size(txt_val, (self.cfg_data_obj.get_cfg_item_length(item) + 7) // 8))
-            elif itype in ["EditNum"]:
-                value = item['value'].strip("{").strip("}").strip()
-                widget.bind("<FocusOut>", self.edit_num_finished)
+            value = item['value']
+            if itype == 'EditText':
+                raw = self.cfg_data_obj.parse_value(value, item['length'])
+                try:
+                    value = raw.rstrip(b'\x00').decode('utf-8')
+                    if '\x00' in value:
+                        value = bytes_to_bracket_str(raw)
+                except UnicodeDecodeError:
+                    value = bytes_to_bracket_str(raw)
+            else:
+                value = value.strip('{}').strip()
             txt_val.set(value)
+            widget.cfg_display_value = value
+            widget.bind('<FocusOut>', self.edit_num_finished)
+            widget.bind('<Return>', self.edit_num_finished)
 
         elif itype in ["Table"]:
             bins = self.cfg_data_obj.get_cfg_item_value(item, True)
@@ -1176,11 +1135,53 @@ class application(tkinter.Frame):
         self.walk_widgets_in_layout(self.right_grid,
                                  self.update_config_data_from_widget)
 
+    def on_closing(self):
+        if self.confirm_replace_configuration():
+            self.master.destroy()
+
+    @staticmethod
+    def write_output(path, writer):
+        path = os.path.abspath(path)
+        fd, staging = tempfile.mkstemp(prefix='.cfg-', suffix='.tmp', dir=os.path.dirname(path))
+        try:
+            os.close(fd)
+            writer(staging)
+            with open(staging, 'r+b') as stream:
+                os.fsync(stream.fileno())
+            os.replace(staging, path)
+        finally:
+            if os.path.exists(staging):
+                os.unlink(staging)
+
+    def install_config_values(self, candidate, binary, path):
+        # Keep the items referenced by the existing page tree.
+        for item, new_item in zip(self.cfg_data_obj.get_cfg_list(), candidate.get_cfg_list()):
+            item['value'] = new_item['value']
+        self.saved_cfg_data_bin = bytes(binary)
+        self.refresh_config_data_page()
+        self.update_last_dir(path)
+        self.update_file_display(path)
+
+    def confirm_replace_configuration(self):
+        if self.cfg_data_obj is None:
+            return True
+        try:
+            self.update_config_data_on_page()
+            current = self.cfg_data_obj.generate_binary_array()
+        except (Exception, SystemExit) as exc:
+            prompt = 'The current configuration has an invalid edit.\n\n%s\n\nDiscard the edits?' % exc
+        else:
+            if current == self.saved_cfg_data_bin:
+                return True
+            prompt = 'The current configuration has unsaved changes. Discard them?'
+        return messagebox.askyesno('Unsaved Configuration', prompt, parent=self.master)
+
 
 
 if __name__ == '__main__':
     root = tkinter.Tk()
-    app  = application(master=root)
     root.title("Config Editor")
+    app = application(master=root)
+    root.protocol('WM_DELETE_WINDOW', app.on_closing)
     root.mainloop()
 

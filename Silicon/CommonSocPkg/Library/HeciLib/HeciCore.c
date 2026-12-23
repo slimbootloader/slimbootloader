@@ -356,6 +356,8 @@ HeciPacketWrite (
   UINT32                       Timeout;
   UINT32                       i;
   UINT32                       LengthInDwords;
+  UINT32                       BytesLeft;
+  UINT32                       Data;
   HECI_CONTROL_STATUS_REGISTER HeciCsrHost;
   HECI_CONTROL_STATUS_REGISTER HeciCsrMeHra;
 
@@ -392,8 +394,16 @@ HeciPacketWrite (
   ///
   /// Write Message Body
   ///
+  BytesLeft = MessageHeader->Fields.Length;
   for (i = 0; i < LengthInDwords; i++) {
-    MmioWrite32 (HeciMemBar + H_CB_WW, MessageData[i]);
+    if (BytesLeft >= sizeof (UINT32)) {
+      MmioWrite32 (HeciMemBar + H_CB_WW, MessageData[i]);
+      BytesLeft -= sizeof (UINT32);
+    } else {
+      Data = 0;
+      CopyMem (&Data, (UINT8 *) MessageData + i * sizeof (UINT32), BytesLeft);
+      MmioWrite32 (HeciMemBar + H_CB_WW, Data);
+    }
   }
   ///
   /// Set Interrupt Generate bit
