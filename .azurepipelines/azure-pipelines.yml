@@ -143,6 +143,14 @@ jobs:
         Build.Name:   "btls"
         Build.Arch:   "-a x64"
         Build.Target: ""
+      PTL_X64_DEBUG:
+        Build.Name:   "ptl"
+        Build.Arch:   "-a x64"
+        Build.Target: ""
+      WCL_X64_DEBUG:
+        Build.Name:   "wcl"
+        Build.Arch:   "-a x64"
+        Build.Target: ""
 
   pool:
     vmImage: 'ubuntu-24.04'
@@ -341,6 +349,22 @@ jobs:
         Build.Target: "-r"
       ARLU_X64_DEBUG:
         Build.Name:   "arlu"
+        Build.Arch:   "-a x64"
+        Build.Target: ""
+      PTL_X64_RELEASE:
+        Build.Name:   "ptl"
+        Build.Arch:   "-a x64"
+        Build.Target: "-r"
+      PTL_X64_DEBUG:
+        Build.Name:   "ptl"
+        Build.Arch:   "-a x64"
+        Build.Target: ""
+      WCL_X64_RELEASE:
+        Build.Name:   "wcl"
+        Build.Arch:   "-a x64"
+        Build.Target: "-r"
+      WCL_X64_DEBUG:
+        Build.Name:   "wcl"
         Build.Arch:   "-a x64"
         Build.Target: ""
       BTLS_X86_DEBUG:
