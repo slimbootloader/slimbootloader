@@ -126,7 +126,7 @@ GLOBAL_REMOVE_IF_UNREFERENCED SI_PCH_DEVICE_INTERRUPT_CONFIG mSocMDevIntConfig[]
   // SerialIo I2C Controller #3 and SerialIo I3C Controller share an IRQ > 23 and therefore cannot be enabled at the same time.
   //
   //
-  // This is a temporary workaround for an ITSS S21 issue on MTL SOC-M, see https://hsdes.intel.com/appstore/article/#/22011634494 //PCH:RestrictedContent
+  // This is a temporary workaround for an ITSS S21 issue on MTL SOC-M
   //
   { 21, 3, PchIntD, 35 },  // SerialIo I2C Controller #3
   { 21, 4, PchIntD, 35 },  // SerialIo I3C Controller
