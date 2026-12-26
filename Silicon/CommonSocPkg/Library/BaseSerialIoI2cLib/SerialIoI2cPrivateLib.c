@@ -132,7 +132,6 @@ SerialIoI2cHiddenEnable (
   MmioOr16 ((UINTN) PciCfgBase + PCI_COMMAND_OFFSET, EFI_PCI_COMMAND_MEMORY_SPACE); // Enable MSE
   //
   // Reading back value after write to ensure bridge observes the BAR1 write access
-  // HSD: https://hsdes.intel.com/appstore/article/#/14011046221 // PCH:RestrictedContent
   //
   MmioRead16 ((UINTN) PciCfgBase + PCI_COMMAND_OFFSET);
 
