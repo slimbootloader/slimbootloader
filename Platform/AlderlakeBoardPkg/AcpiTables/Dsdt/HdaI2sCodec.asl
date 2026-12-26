@@ -47,7 +47,6 @@ If (LAnd ( LNotEqual(I2SC, HDAC_I2S_EVEREST8326)     , LAnd ( LNotEqual(I2SC, HD
         }
      }
 
-      //Added for HSD 16015447895
        If ( Lor (LOr (LEqual(I2SC, HDAC_I2S_ALC274), LEqual(I2SC, HDAC_I2S_ALC1308)), LEqual(I2SC, HDAC_I2S_DISABLED) )) {
         Method (_CRS, 0, NotSerialized) {
 
@@ -71,14 +70,8 @@ If (LAnd ( LNotEqual(I2SC, HDAC_I2S_EVEREST8326)     , LAnd ( LNotEqual(I2SC, HD
           Return (0x0)  // I2S Codec Dialed (via BIOS Policy/Setup)
         }
 
-        //
-        // [ACPI] platform:InternalOnlyBegin
-        //
         // _DIS and _SRS methods are used to disable/enable device from Windows Device Manager.
         // Currently I2S HW Codec Driver does not support this feature and without these ACPI methods 'Disable' option is inactive/grayed-out.
-        //
-        // [ACPI] platform:InternalOnlyEnd
-        //
         Method (_SRS, 0x1, Serialized) {
           Store (0, CDIS) // Clear Disabled bit
         }
