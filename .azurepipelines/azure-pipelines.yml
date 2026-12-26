@@ -343,6 +343,22 @@ jobs:
         Build.Name:   "arlu"
         Build.Arch:   "-a x64"
         Build.Target: ""
+      PTL_X64_RELEASE:
+        Build.Name:   "ptl"
+        Build.Arch:   "-a x64"
+        Build.Target: "-r"
+      PTL_X64_DEBUG:
+        Build.Name:   "ptl"
+        Build.Arch:   "-a x64"
+        Build.Target: ""
+      WCL_X64_RELEASE:
+        Build.Name:   "wcl"
+        Build.Arch:   "-a x64"
+        Build.Target: "-r"
+      WCL_X64_DEBUG:
+        Build.Name:   "wcl"
+        Build.Arch:   "-a x64"
+        Build.Target: ""
       BTLS_X86_DEBUG:
         Build.Name:   "btls"
         Build.Arch:   ""
