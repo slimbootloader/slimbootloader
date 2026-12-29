@@ -10,6 +10,8 @@ SPDX-License-Identifier: BSD-2-Clause-Patent
 // directory to the compiler include path before the VSXX system include path.
 //
 // For GCC: intrin.h is MSVC-specific; an empty stub prevents file-not-found.
+// For Clang: its Windows target defines _MSC_VER too, but the intrinsics come from
+//   the headers of Clang.
 // For MSVC (Y8 only): owndefs.h includes "intrin.h" (quoted, not angle-bracket)
 //   when _IPP32E == _IPP32E_Y8 && _MSC_FULL_VER >= 140050110. The only caller
 //   is pcptool.h, which uses three SSE2 intrinsics confirmed by build:
@@ -24,7 +26,16 @@ SPDX-License-Identifier: BSD-2-Clause-Patent
 #ifndef IPP_SBL_INTRIN_H_
 #define IPP_SBL_INTRIN_H_
 
-#if defined(_MSC_VER)
+#if defined(__clang__)
+
+// Block mm_malloc.h from pulling in stdlib.h, as in x86intrin.h
+#define __MM_MALLOC_H
+#include <emmintrin.h>
+
+// Required by owndefs.h (CP_PREVENT_REORDER):
+void _ReadWriteBarrier (void);
+
+#elif defined(_MSC_VER)
 
 // -----------------------------------------------------------------------
 // __m128i type  (normally from emmintrin.h / intrin.h)
