@@ -126,7 +126,6 @@ External (\_SB.PC00.XHCI.RHUB.SS02, DeviceObj)
 External (\_SB.PC00.XHCI.RHUB.HS01, DeviceObj) //xHCI HSP port 1
 External (\_SB.PC00.XHCI.RHUB.HS02, DeviceObj) //xHCI HSP port 2
 
-External (GBES)
 External (\_SB.PC00.GLAN, DeviceObj)
 External (\_SB.PC02.GBES)
 External (\_SB.PC02.GLAN, DeviceObj)

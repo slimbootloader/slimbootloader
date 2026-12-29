@@ -8,7 +8,6 @@
 
 // PPOE is the BIOS setting for PD PS_ON Enable
 External (PPOE, IntObj)
-External (UCMS, IntObj)
 External (UAXL, MethodObj)
 External (\_SB.PC00.LPCB.NRTS, MethodObj)
 Mutex (HLDI, 0) // Hold indicator: 0- No one accessing the Power State 1- Someone else is accessing the Power State

@@ -6,7 +6,6 @@
 **/
 
 External (\STD3, FieldUnitObj) // 0: D3 disable. 1: D3Hot support for Storages. 2: D3Cold support for Storages.
-External (VMDE)
 External (VMSP)
 External (VMPP)
 External (PINI, MethodObj) // Platform specific PCIe root port initialization.
