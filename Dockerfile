@@ -1,12 +1,18 @@
 FROM ubuntu:22.04
 
+# Keep tzdata (and any other package) from stopping the build on an
+# interactive region/timezone prompt. DEBIAN_FRONTEND is an ARG so it
+# does not leak into the running container, where apt should stay
+# interactive.
+ARG DEBIAN_FRONTEND=noninteractive
+
 # Install build dependencies
 RUN apt-get update && apt-get -y install sudo build-essential python3 python-is-python3 \
     uuid-dev nasm openssl gcc-multilib git m4 bison flex qemu-system-x86
 
 # Install ACPICA Utilities
 RUN apt-get -y install acpica-tools
-RUN apt-get -y install python3-distutils
+RUN apt-get -y install python3-distutils python3-tk
 
 # Install stitching dependencies
 RUN apt-get install -y --no-install-recommends libxcb1 \
