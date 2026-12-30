@@ -15,8 +15,6 @@
   External (\_SB.PC00.TRP1.HPEV, MethodObj)
   External (\_SB.PC00.TRP2.HPEV, MethodObj)
   External (\_SB.PC00.TRP3.HPEV, MethodObj)
-  External (\_SB.PC00.TDM0)
-  External (\_SB.PC00.TDM1)
   External (\_SB.PC00.IMNG, MethodObj)
   External (\_SB.PC00.AWAC, DeviceObj)  // ACPI000E Wake Alarm Timer device
   External (\_SB.PC00.AWAC.WAST, IntObj)

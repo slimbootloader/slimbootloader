@@ -10,7 +10,6 @@
 //
 
 External (\LIDS, FieldUnitObj)
-External (\_SB.PC00.GFX0.CLID)
 External (\PWRS, FieldUnitObj)
 External (SPNT, MethodObj)
 External (BPNT, MethodObj)
