@@ -27,6 +27,10 @@
 #include <Library/FusaConfigLib.h>
 #include <Library/BoardInitLib.h>
 #include <Library/HobLib.h>
+#include <Library/BootloaderCoreLib.h>
+#include <Library/BootloaderCommonLib.h>
+#include <Library/UefiVariableLib.h>
+#include <Guid/MemoryOverwriteControl.h>
 #include <CpuRegs.h>
 #include <PlatformData.h>
 #include <Register/IgdRegs.h>
@@ -153,6 +157,7 @@ UpdateFspConfig (
   UINT32                      SpdData[7];
   UINT32                      CarBase;
   UINT32                      CarSize;
+  UINT32                      PayloadId;
   EFI_STATUS                  Status;
   FSPM_UPD_COMMON_FSP24       *FspmUpdCommon;
 
@@ -162,6 +167,42 @@ UpdateFspConfig (
 
   FspmUpdCommon = (FSPM_UPD_COMMON_FSP24 *)FspmUpd;
   FspmUpdCommon->FspmArchUpd.NvsBufferPtr         = (UINT32)(UINTN)FindNvsData();
+
+  if ((GetBootMode () == BOOT_ON_FLASH_UPDATE) || (GetBootMode () == BOOT_ON_S3_RESUME)) {
+    DEBUG ((DEBUG_INFO, "MOR: boot mode 0x%X, payload 0x%X skips MOR clean-memory policy assignment.\n",
+            GetBootMode (), GetPayloadId ()));
+  } else {
+    PayloadId = GetPayloadId ();
+    if (PayloadId == UEFI_PAYLOAD_ID_SIGNATURE) {
+      UINT8                     MorControl;
+      UINTN                     MorControlSize;
+      EFI_STATUS                MorStatus;
+
+      Fspmcfg->CleanMemory = 0;
+      MorControl = 0;
+      MorControlSize = sizeof (MorControl);
+      MorStatus = UefiGetVariable (
+                    MEMORY_OVERWRITE_REQUEST_VARIABLE_NAME,
+                    &gEfiMemoryOverwriteControlDataGuid,
+                    NULL,
+                    &MorControlSize,
+                    &MorControl
+                    );
+
+      DEBUG ((DEBUG_INFO, "MOR: boot mode 0x%X, status=%r, size=%Lu, value=0x%X\n",
+              GetBootMode (), MorStatus, MorControlSize, MorControl));
+
+      if ((MorStatus == EFI_SUCCESS) && (MorControlSize == sizeof (MorControl))) {
+        Fspmcfg->CleanMemory = (BOOLEAN)(MorControl & MOR_CLEAR_MEMORY_BIT_MASK);
+        DEBUG ((DEBUG_INFO, "MOR: effective CleanMemory=%d from bit0\n", Fspmcfg->CleanMemory));
+      } else {
+        DEBUG ((DEBUG_INFO, "MOR: variable missing or malformed; no memory clear requested.\n"));
+      }
+    } else {
+      DEBUG ((DEBUG_ERROR, "MOR: selected payload 0x%X is not UEFI; skip clean-memory policy assignment.\n",
+              PayloadId));
+    }
+  }
 
   Status = GetTempRamInfo (&CarBase, &CarSize);
   ASSERT_EFI_ERROR (Status);
